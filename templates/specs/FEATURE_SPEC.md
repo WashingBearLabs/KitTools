@@ -1,4 +1,4 @@
-<!-- Template Version: 2.6.0 -->
+<!-- Template Version: 2.7.0 -->
 ---
 feature: {{FEATURE_NAME}}
 status: active
