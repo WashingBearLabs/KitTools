@@ -28,6 +28,11 @@ violations can block; nothing subjective ever does.
   - A **Contract Status** of `foundation` or `established`. Only an
     established contract makes violations blocking. A placeholder or missing
     contract keeps every UI finding advisory.
+  - Project rules are advisory unless marked **(blocking)**, and a UI
+    finding is only critical when its fix uses a token, component or variant
+    that already exists. Anything that needs a new token or a design
+    decision is a warning, so the autonomous fixer never loops on a fix it
+    can't make. (Both came out of a test run against a real project.)
   - A "building a new screen" recipe, a `ui-allow: UI-NN — reason` exception
     marker, an off-limits list (agents never weaken UI checks), and
     enforcement suggestions (raw-value lint, a ratchet test) as advice only.

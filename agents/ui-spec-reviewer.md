@@ -79,7 +79,7 @@ The verifier can only check what the criteria say. Read each UI criterion and as
 - **Contract conflicts:** a spec that prescribes a raw value ("use #2563EB", "16px padding", "Inter font") where a token exists, or anything another rule forbids. Cite the rule ID and the token to use instead.
 - **New tokens:** if the spec needs a colour, size or font the token source lacks, a story must add it to the token source and the contract first (rule text under Sources of Truth).
 
-Contract conflicts are **critical** in established mode and **warning** in foundation mode. Uncheckable criteria are **warning**.
+Contract conflicts are **critical** in established mode when they break UI-01 to UI-12 or a project rule the contract marks **(blocking)**. Conflicts with other project rules (UI-100+), and every conflict in foundation mode, are **warning**. Uncheckable criteria are **warning**.
 
 ### Lens 4: States and accessibility
 

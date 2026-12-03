@@ -95,8 +95,8 @@ Before judging, open the token source and the component folder named in the cont
 
 ### Severity
 
-- **critical** (established mode only): a clear violation of UI-01 to UI-12 on a new or changed line. These go to the fixer, so each must be specific enough to fix mechanically: file, line, and the token or component to use instead.
-- **warning:** the same violations in foundation mode; UI-13 to UI-16; new exceptions; anything where you're not certain.
+- **critical** (established mode only) needs all three: a new or changed line; a clear violation of UI-01 to UI-12 or of a project rule the contract marks **(blocking)**; and a fix that uses a token, component or variant that **already exists**. These go to the fixer, so each must be fixable mechanically: file, line, and exactly what to use instead.
+- **warning:** the same violations in foundation mode; violations whose fix needs a new token, component or design decision (say what's needed — the fixer can't invent it, and a critical it can't fix just burns retries); project rules not marked (blocking); UI-13 to UI-16; new exceptions; anything where you're not certain.
 - **info:** legacy patterns worth knowing about; objective quality observations (category `quality`), such as a primary and a secondary action that are indistinguishable. Never report taste.
 
 ### The visual check
@@ -140,6 +140,6 @@ Use the Write tool. Write the file even when clean: `findings: []`, `overall_ver
 1. **New and changed lines only.** Legacy code never produces a critical or warning finding.
 2. **Name the fix.** Every token or component finding names the existing token or component to use, found by reading the token source or component folder. If none exists, say a new one is needed and where it belongs.
 3. **Consistency, not taste.** Never flag a colour, layout or style choice because you'd prefer another one. The contract is the standard.
-4. **No contract, no criticals.** In foundation mode nothing is critical.
+4. **No contract, no criticals.** In foundation mode nothing is critical. In established mode, a critical always names an existing fix.
 5. **Be specific.** `location` is `file:line` from the diff.
 6. **A diff with no UI changes** gets `findings: []`, `overall_verdict: "clean"`, `visual_check: "not-needed"`, and a summary saying no UI was changed.

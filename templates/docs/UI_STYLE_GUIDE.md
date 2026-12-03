@@ -23,6 +23,7 @@
   Contract Status. Reviewers treat a `foundation` contract as advisory.
 - Keep the default rules unless the project clearly does something else; edit
   a rule rather than deleting it silently, and say why.
+- Mark a project rule (blocking) only if a test or lint already enforces it.
 -->
 
 ## Contract Status
@@ -30,7 +31,7 @@
 **Status:** `foundation` <!-- foundation | established -->
 
 - **`foundation`:** there is no single source of truth for tokens and components yet. UI reviewers report contract problems as warnings, not blockers, and the next UI epic should start by creating the missing pieces below.
-- **`established`:** the sources below exist and are the only place UI values and components come from. Violations of rules UI-01 to UI-12 are blocking.
+- **`established`:** the sources below exist and are the only place UI values and components come from. Violations of rules UI-01 to UI-12, and of project rules marked **(blocking)**, are blocking when the fix is to use a token, component or variant that already exists.
 
 **Missing before this can be `established`:** [FILL: e.g. "no token file yet", "buttons are hand-styled in 6 places", or "nothing"]
 
@@ -90,7 +91,9 @@ Every rule is phrased so it can be checked from a spec or a diff. Reviewers cite
 
 ### Project-specific rules
 
-<!-- Add rules as UI-100, UI-101, ... in the same "Use X / never Y" form. -->
+<!-- Add rules as UI-100, UI-101, ... in the same "Use X / never Y" form.
+     Project rules are advisory. Mark one **(blocking)** only when a check
+     already enforces it or the team has decided it must never slip. -->
 
 [FILL: project rules, or "None"]
 
