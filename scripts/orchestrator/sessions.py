@@ -104,7 +104,7 @@ def _is_permanent_error(stderr_text: str) -> bool:
 # The claude CLI rejects a model it doesn't know with exit 1, stderr
 # `[claude-code:unrecognized_model] {"model": ...}` and a JSON result saying
 # "There's an issue with the selected model". Seen with `"auto"` left in
-# model_preferences.json by a Copilot setup (issue #18).
+# model_preferences.json by another tool's setup (issue #18).
 _MODEL_REJECTED_MARKERS = ("unrecognized_model", "issue with the selected model")
 MODEL_REJECTED_PREFIX = "SESSION_ERROR_PERMANENT: MODEL_REJECTED"
 

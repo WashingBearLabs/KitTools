@@ -26,6 +26,10 @@ operator's approval (#17, #20, #21, #22, #24).
 - **Size is re-read before every attempt** (#20), so raising it in the spec takes effect on the next attempt without a restart. A timed-out session's log line says so. Each attempt also re-reads the story, so hints edited during a pause reach the next attempt. Spec edits made during a pause are committed when the pause ends, so a later attempt reset can't discard them.
 - **Attempt numbers stay cumulative across guarded pauses** (#22). After a retry-exhaustion pause the next round continues from the last number, where the log used to restart at "Attempt 2". The retry limit still counts per round. Trace `total_retries` now includes attempts made after a pause, which the old counter reset under-counted.
 
+### Removed
+
+- **The GitHub Copilot CLI build is no longer maintained.** KitTools is now released as a Claude Code plugin only, and the Copilot build has been removed from the WashingBearLabs marketplace. References to it are gone from the docs, and the configure-models portability note is removed. The `"auto"` / `"default"` model-value handling from 2.11.1 stays, since a setup carried over from another tool can still hold them.
+
 ### Fixed
 
 - **Attempt reset removes directories the failed attempt created that hold only ignored files** (#21). `git clean -fd` left `tests/__pycache__/` behind, and with it a `tests/` directory the committed tree doesn't have, which later broke a project check script. Ignored paths are recorded when each attempt starts. On reset, a new untracked directory with nothing ignored in it at that point is removed. Pre-existing ignored files, new top-level ignored directories (`node_modules/`), anything under a directory with tracked files (the run's own state in `kit_tools/`), and symlink targets are left alone.

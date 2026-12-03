@@ -541,7 +541,7 @@ def _model_value_problem(value: str) -> str | None:
         return None  # empty = use the built-in default
     if v.lower() in _FALLTHROUGH_MODEL_VALUES:
         return (f"'{v}' is not a claude model; it is ignored and the role uses the "
-                f"built-in default (it is the Copilot build's default)")
+                f"built-in default (other tools use it, but claude --model doesn't accept it)")
     if _MODEL_ALIAS_RE.match(v) or "claude" in v.lower():
         return None
     return (f"'{v}' doesn't look like a claude model alias (sonnet/opus/haiku) or "
@@ -555,7 +555,7 @@ def _check_model_preferences(kit: str) -> None:
     present, catch the ways it silently misbehaves: unparseable JSON, a
     non-object `models` block, unrecognized role names, and non-string values.
     Values that `claude --model` would likely reject (e.g. `"auto"` carried
-    over from the Copilot build) get an advisory warning (issue #18).
+    over from another tool's setup) get an advisory warning (issue #18).
     """
     path = os.path.join(kit, "model_preferences.json")
     raw = _read(path)

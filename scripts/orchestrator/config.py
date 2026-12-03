@@ -171,9 +171,9 @@ def load_model_preferences(project_dir: str | None) -> dict:
 
 
 # Role values that mean "no preference here, use the layer below", like an
-# empty string. "auto" is the KitToolsCopilot default and is invalid for
-# `claude --model`; a project set up with the Copilot build carries it over
-# into model_preferences.json (issue #18).
+# empty string. Other tools default to "auto", which is invalid for
+# `claude --model`; a project set up with one of them can carry it over into
+# model_preferences.json (issue #18).
 _FALLTHROUGH_MODEL_VALUES = frozenset({"auto", "default"})
 
 

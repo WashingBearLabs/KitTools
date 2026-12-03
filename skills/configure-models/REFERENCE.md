@@ -128,14 +128,3 @@ JSON directly).
   file itself via `get_model_config()` in `scripts/orchestrator/config.py`,
   layering it beneath any per-run `.execution-config.json` override, then passes
   the result to `claude --model`.
-
----
-
-## Portability note
-
-This schema is intentionally build-agnostic: the **structure** (roles, layering,
-selection menu) is identical across the Claude Code and GitHub Copilot CLI builds
-of kit-tools. Only the **model-id values** differ between builds (each build uses
-the model names its own CLI accepts — Claude aliases here, versioned Copilot ids
-in the Copilot build). Keep the schema and role names in sync when porting
-between builds; localize only the example values.
