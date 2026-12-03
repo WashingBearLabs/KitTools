@@ -13,12 +13,13 @@ All review agents write findings to a JSON result file matching the unified Find
 | 3 | code-quality-validator | `kit_tools/.validate_impl_quality.json` |
 | 4 | security-reviewer | `kit_tools/.validate_impl_security.json` |
 | 5 | feature-compliance-reviewer | `kit_tools/.validate_impl_compliance.json` |
+| 5b | ui-implementation-reviewer (when the diff touches UI) | `kit_tools/.validate_impl_ui.json` |
 
 Result file shape (summary — full detail in FINDING_SCHEMA.md):
 
 ```json
 {
-  "review_type": "code-quality|security|feature-compliance",
+  "review_type": "code-quality|security|feature-compliance|ui-implementation",
   "target": "<branch or spec>",
   "overall_verdict": "clean|warnings|issues",
   "findings": [
@@ -76,6 +77,21 @@ Template: `$CLAUDE_PLUGIN_ROOT/agents/feature-compliance-reviewer.md`
 | `{{CHANGED_FILES}}` | File list from Step 2 |
 | `{{CODE_ARCH_PATH}}` | Path to CODE_ARCH.md (agent reads on-demand) |
 | `{{RESULT_FILE_PATH}}` | `kit_tools/.validate_impl_compliance.json` |
+
+### UI Implementation Agent (Step 5b, conditional)
+
+Template: `$CLAUDE_PLUGIN_ROOT/agents/ui-implementation-reviewer.md`
+
+| Token | Source |
+|-------|--------|
+| `{{GIT_DIFF}}` | Full branch diff from Step 2 |
+| `{{CHANGED_FILES}}` | File list from Step 2 |
+| `{{SPEC_PATH}}` | Path to the feature spec (newline-separated list for epic-wide validation) |
+| `{{CONVENTIONS_PATH}}` | Path to CONVENTIONS.md (agent reads on-demand) |
+| `{{UI_CONTRACT_PATH}}` | `kit_tools/docs/UI_STYLE_GUIDE.md` if it exists, else `None — the project has no UI contract yet.` |
+| `{{RESULT_FILE_PATH}}` | `kit_tools/.validate_impl_ui.json` |
+
+The result also carries `mode` (`established|foundation`) and `visual_check` (`recommended|not-needed`); SKILL.md Step 9 uses `visual_check` to decide whether to offer the optional Playwright check.
 
 ### Feature Fixer Agent
 

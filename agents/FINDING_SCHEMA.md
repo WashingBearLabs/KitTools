@@ -6,7 +6,7 @@ All KitTools review agents emit findings in this shape, written as JSON to `{{RE
 
 ```json
 {
-  "review_type": "code-quality|security|feature-compliance|drift|template-validation|story-quality|spec-completeness|spec-second-opinion|spec-security|salty-engineer|codebase-fit|test-optimizer|vision-*",
+  "review_type": "code-quality|security|feature-compliance|drift|template-validation|story-quality|spec-completeness|spec-second-opinion|spec-security|salty-engineer|codebase-fit|ui-spec|ui-implementation|test-optimizer|vision-*",
   "target": "<what was reviewed — file path, doc name, spec name, template name>",
   "overall_verdict": "clean|warnings|issues",
   "canonical_verdict": "ready|needs-work|not-ready",
@@ -43,9 +43,10 @@ All KitTools review agents emit findings in this shape, written as JSON to `{{RE
 
 Agents may add fields beyond the core set. Skills ignore unknown fields.
 
-- `readiness_score: 1–10` — emitted by the six `validate-epic` spec reviewers (salty-engineer, codebase-fit, spec-completionist, story-quality, spec-security, spec-second-opinion). Per-reviewer execution-readiness score, anchored to the verdict. See "Readiness Score" below.
+- `readiness_score: 1–10` — emitted by the `validate-epic` spec reviewers (salty-engineer, codebase-fit, spec-completionist, story-quality, spec-security, spec-second-opinion, and ui-spec when it runs). Per-reviewer execution-readiness score, anchored to the verdict. See "Readiness Score" below.
 - `confidence: high|medium|low` — used by `test-optimizer` and `drift-detector` where findings are heuristic
 - `trade_offs: "<what the alternative gains/sacrifices>"` — required by `spec-second-opinion` for alternative-approach and over-engineering categories
+- `rule: "UI-NN" | null` (per finding), `mode: "established|foundation"` (top level) — the UI reviewers (`ui-spec`, `ui-implementation`) cite the UI contract rule a finding concerns and the mode they ran in. `ui-implementation` also sets `visual_check: "recommended|not-needed"` to tell validate-implementation whether to offer the optional browser check.
 - `evidence: {claim: "<doc says>", reality: "<code shows>"}` — `drift-detector` uses this to surface the specific divergence. `codebase-fit-reviewer` uses a variant: `{existing_code: "<path:line — what exists>", spec_proposes: "<what the spec plans instead>"}`
 - `code_snippet: "<relevant lines>"` — optional for code reviewers when the snippet adds clarity
 
@@ -79,7 +80,7 @@ Consumers (skills, hooks, the supervisor) should prefer `canonical_verdict` for 
 
 ## Readiness Score (spec-review family)
 
-The six `validate-epic` spec reviewers — salty-engineer, codebase-fit, spec-completionist, story-quality, spec-security, spec-second-opinion — each emit a `readiness_score`: an integer **1–10** for how ready *this reviewer* judges the spec for execution. It is **per-reviewer and never averaged.** The spread across reviewers (a high salty score against a low security score, say) is itself signal worth digging into; a mean would launder it away. `validate-epic` reports the full vector and gates on the **worst** reviewer, never on an aggregate.
+The `validate-epic` spec reviewers — salty-engineer, codebase-fit, spec-completionist, story-quality, spec-security, spec-second-opinion, and ui-spec on specs that touch UI — each emit a `readiness_score`: an integer **1–10** for how ready *this reviewer* judges the spec for execution. It is **per-reviewer and never averaged.** The spread across reviewers (a high salty score against a low security score, say) is itself signal worth digging into; a mean would launder it away. `validate-epic` reports the full vector and gates on the **worst** reviewer, never on an aggregate.
 
 The score is **anchored to the verdict**, so the two can never contradict:
 

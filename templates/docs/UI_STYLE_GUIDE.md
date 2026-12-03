@@ -1,165 +1,178 @@
-<!-- Template Version: 2.0.0 -->
+<!-- Template Version: 3.0.0 -->
 <!-- Seeding:
   explorer_focus: architecture, tech-stack
   required_sections:
-    - "Design System"
+    - "Contract Status"
+    - "Sources of Truth"
+    - "Rules"
   skip_if: no-frontend
 -->
-# UI_STYLE_GUIDE.md
+# UI_STYLE_GUIDE.md — UI Contract
 
-> **TEMPLATE_INTENT:** Document UI design patterns, component styles, and visual guidelines. The reference for consistent user interface implementation.
+> **TEMPLATE_INTENT:** The project's UI contract: where the design tokens and components live, and the checkable rules every UI change follows. Agents read it before building UI, and the UI reviewers check specs and code against it. It records *how UI is built here*, not visual taste.
 
 > Last updated: YYYY-MM-DD
 > Updated by: [Human/Claude]
 
-## Design System
+<!-- SEEDING NOTES (delete once seeded):
+- Fill this from the code, not from preference. Point at real files.
+- If the project already has a token file and a component folder, record them
+  and set Contract Status to `established`.
+- If it doesn't (a new project, or UI built ad hoc), leave the status at
+  `foundation`, fill in what does exist, and list what's missing under
+  Contract Status. Reviewers treat a `foundation` contract as advisory.
+- Keep the default rules unless the project clearly does something else; edit
+  a rule rather than deleting it silently, and say why.
+-->
 
-### Colors
+## Contract Status
 
-| Name | Value | Usage |
+**Status:** `foundation` <!-- foundation | established -->
+
+- **`foundation`:** there is no single source of truth for tokens and components yet. UI reviewers report contract problems as warnings, not blockers, and the next UI epic should start by creating the missing pieces below.
+- **`established`:** the sources below exist and are the only place UI values and components come from. Violations of rules UI-01 to UI-12 are blocking.
+
+**Missing before this can be `established`:** [FILL: e.g. "no token file yet", "buttons are hand-styled in 6 places", or "nothing"]
+
+---
+
+## Sources of Truth
+
+If a value or component isn't in one of these, it doesn't exist yet: add it to the source (and to this file) before using it.
+
+| What | Where | Notes |
 |------|-------|-------|
-| Primary | `#3B82F6` | Buttons, links, accents |
-| Secondary | `#6B7280` | Secondary text, borders |
-| Success | `#10B981` | Success states, confirmations |
-| Warning | `#F59E0B` | Warnings, cautions |
-| Error | `#EF4444` | Errors, destructive actions |
-| Background | `#FFFFFF` | Page background |
-| Surface | `#F9FAFB` | Card backgrounds, elevated surfaces |
+| Design tokens (colour, type, spacing, radius, shadow, motion, z-index) | [FILL: path, e.g. `src/styles/tokens.css`] | [FILL: format, e.g. CSS custom properties, Tailwind theme, TS object, W3C DTCG JSON] |
+| Component library | [FILL: folder, e.g. `src/components/ui/`] | [FILL: e.g. built on Radix, variants via cva] |
+| Component import path | [FILL: e.g. `@/components/ui`] | Import from here, never deep-import internals |
+| Fonts | [FILL: where they're loaded and which tokens name them] | |
+| Icons | [FILL: icon library and wrapper component] | |
+| Themes / dark mode | [FILL: how themes override tokens, or "single theme"] | |
 
-### Typography
-
-| Element | Font | Size | Weight |
-|---------|------|------|--------|
-| H1 | System | 2.25rem | 700 |
-| H2 | System | 1.875rem | 600 |
-| H3 | System | 1.5rem | 600 |
-| Body | System | 1rem | 400 |
-| Small | System | 0.875rem | 400 |
-| Code | Monospace | 0.875rem | 400 |
+**Token tiers.** Base (primitive) tokens such as `blue-500` only feed semantic tokens. UI code uses semantic tokens named by meaning (`color-text-muted`, `surface-raised`, `status-error`), so a theme change or rebrand touches one file.
 
 ---
 
-## Spacing
+## Rules
 
-Use consistent spacing scale:
+Every rule is phrased so it can be checked from a spec or a diff. Reviewers cite the rule ID. In existing code, rules apply to **new and changed lines only**; legacy violations are reported as info, never blocking.
 
-| Token | Value | Usage |
-|-------|-------|-------|
-| xs | 4px | Tight spacing, icon gaps |
-| sm | 8px | Related elements |
-| md | 16px | Default spacing |
-| lg | 24px | Section gaps |
-| xl | 32px | Major sections |
-| 2xl | 48px | Page sections |
+### Tokens
 
----
+- **UI-01 — Semantic tokens only.** Use semantic tokens for colour, spacing, radius, typography, shadow, motion and z-index. Never write a raw value (hex, `rgb()`, `hsl()`, `oklch()`, a named CSS colour) outside the token source.
+- **UI-02 — No base tokens in UI code.** Never reference a base/primitive token or a framework's default palette (`blue-500`, `bg-emerald-400`) from components or pages. Only semantic tokens may alias them.
+- **UI-03 — Spacing from the scale.** Margin, padding, gap and layout offsets come from the spacing scale. Never use magic `px`/`rem` values (`0`, `1px` borders and `auto` are fine).
+- **UI-04 — Type from the scale.** Font family, size, weight and line height come from type tokens. Never set a raw `font-family` or font size.
+- **UI-05 — No inline styles or arbitrary values.** Never use inline `style` attributes or arbitrary utility values (`w-[37px]`, `text-[#333]`) except under an approved exception (see Exceptions). Dynamic values computed at runtime (a progress bar's width) go through a token-aware helper or a CSS variable.
 
-## Components
+### Components
 
-### Buttons
+- **UI-06 — Check the inventory first.** Before building a component, check the Component Inventory. If one fits, use it. Never create a second version of an existing component.
+- **UI-07 — Variants, not overrides.** A visual difference is a declared variant or prop on the canonical component. Never restyle one instance with override classes.
+- **UI-08 — New shared components are registered.** A new reusable component goes in the component library folder, is exported from the import path, and is added to the Component Inventory in the same change.
 
-**Variants:**
-- **Primary:** Filled background, white text. Main actions.
-- **Secondary:** Outlined, primary color. Secondary actions.
-- **Ghost:** No background, text only. Tertiary actions.
-- **Destructive:** Red variant for delete/remove actions.
+### States
 
-**States:**
-- Default, Hover, Active, Disabled, Loading
+- **UI-09 — Every state is designed.** A new or changed interactive component handles default, hover, focus-visible, active and disabled. A view that loads data handles loading, empty and error (with a way to retry) using the project's state components where they exist.
 
-**Sizes:**
-- sm (32px height), md (40px height), lg (48px height)
+### Accessibility (WCAG 2.2 AA; web UI)
 
-### Forms
+- **UI-10 — Keyboard and native semantics.** Every interactive element is reachable and operable by keyboard and uses native semantics (`<button>`, `<a href>`, `<input>`). Never make a clickable `<div>` or `<span>`.
+- **UI-11 — Visible, unobscured focus.** Never remove a focus outline without a replacement that has 3:1 contrast. Sticky or fixed UI must not fully hide the focused element.
+- **UI-12 — Names and labels.** Every control has an accessible name that contains its visible label; every form field has an associated `<label>`; icon-only buttons have an accessible name.
+- **UI-13 — Contrast at the token level.** Text/background token pairs meet 4.5:1 (3:1 for large text); UI component boundaries and focus indicators meet 3:1. Checked when tokens are added or changed.
+- **UI-14 — Target size.** Pointer targets are at least 24×24 CSS px, or spaced so a 24px circle around each doesn't overlap another.
 
-**Input fields:**
-- Border radius: 6px
-- Border: 1px solid gray-300
-- Focus: 2px primary ring
-- Error: Red border + error message below
+### Layout and motion
 
-**Labels:**
-- Position: Above input
-- Required indicator: Red asterisk
+- **UI-15 — Responsive by token.** Use breakpoint tokens for page layout and container queries for component-level responsiveness. Never hardcode media-query pixel values. Fluid type uses `clamp()` with `rem` bounds, never viewport units alone, so text still scales at 200% zoom.
+- **UI-16 — Respect reduced motion.** Wrap non-essential animation in a `prefers-reduced-motion` check. (Best practice; WCAG treats this as AAA.)
 
-### Cards
+### Project-specific rules
 
-- Background: Surface color
-- Border radius: 8px
-- Shadow: sm (subtle elevation)
-- Padding: md (16px)
+<!-- Add rules as UI-100, UI-101, ... in the same "Use X / never Y" form. -->
+
+[FILL: project rules, or "None"]
 
 ---
 
-## Layout
+## Design Tokens
 
-### Breakpoints
+Record token **names and roles**, not values: values live in the token source, so this table can't drift from it.
 
-| Name | Width | Usage |
-|------|-------|-------|
-| sm | 640px | Mobile landscape |
-| md | 768px | Tablets |
-| lg | 1024px | Small laptops |
-| xl | 1280px | Desktops |
-| 2xl | 1536px | Large screens |
-
-### Grid
-
-- Max content width: 1280px
-- Gutter: 24px (lg spacing)
-- Columns: 12
+| Role | Tokens | Use for |
+|------|--------|---------|
+| Text | [FILL: e.g. `text-primary`, `text-muted`, `text-inverse`] | |
+| Surfaces | [FILL: e.g. `surface-base`, `surface-raised`, `surface-overlay`] | |
+| Borders | [FILL] | |
+| Brand / accent | [FILL] | |
+| Status | [FILL: e.g. `status-success`, `status-warning`, `status-error`, `status-info`] | Pick by meaning, never by hue |
+| Type scale | [FILL: e.g. `text-xs` … `text-3xl`, `font-sans`, `font-mono`] | |
+| Spacing scale | [FILL: e.g. 4px base: `space-1` … `space-12`] | |
+| Radius / shadow / motion | [FILL] | |
+| Breakpoints | [FILL] | Page layout only (UI-15) |
 
 ---
 
-## Icons
+## Component Inventory
 
-**Library:** [Specify icon library, e.g., Heroicons, Lucide]
+Check here before building anything (UI-06). Keep it current (UI-08).
 
-**Sizes:**
-- sm: 16px
-- md: 20px
-- lg: 24px
-
-**Usage:**
-- Use outlined icons for navigation
-- Use solid icons for active/selected states
-- Always include aria-label for accessibility
+| Component | Import | Use for | Variants / key props |
+|-----------|--------|---------|----------------------|
+| [FILL: e.g. Button] | [FILL] | [FILL] | [FILL: e.g. `variant: primary/secondary/ghost/destructive`, `size: sm/md/lg`, `loading`] |
+| [FILL: e.g. Card] | | | |
+| [FILL: state components, e.g. Skeleton, EmptyState, ErrorState] | | Loading / empty / error (UI-09) | |
 
 ---
 
-## Accessibility
+## Building a New Screen
 
-### Color Contrast
-- Normal text: 4.5:1 minimum
-- Large text: 3:1 minimum
-- UI components: 3:1 minimum
-
-### Focus States
-- All interactive elements must have visible focus indicator
-- Use 2px ring with primary color
-
-### Motion
-- Respect `prefers-reduced-motion`
-- Keep animations under 300ms
-- Avoid auto-playing animations
+1. **Compose from the inventory.** List the components the screen needs and find each in the Component Inventory. Anything missing becomes a new shared component (UI-08), not a one-off.
+2. **Lay it out with tokens.** Spacing, type and colour from the scales (UI-01 to UI-04); breakpoints and container queries per UI-15.
+3. **Design every state.** Loading, empty, error with retry, and interactive states (UI-09).
+4. **Make it operable.** Keyboard path, focus, names and labels (UI-10 to UI-12).
+5. **Register what's new.** Add new components and tokens to their sources and to this file in the same change.
 
 ---
 
-## Dark Mode
+## Exceptions
 
-[Document dark mode color mappings if applicable]
+When a rule genuinely can't be followed (a third-party widget, a one-off canvas), mark the line:
 
-| Light | Dark | Usage |
-|-------|------|-------|
-| white | gray-900 | Background |
-| gray-50 | gray-800 | Surface |
-| gray-900 | white | Text |
+```
+// ui-allow: UI-05 — <reason>
+```
+
+Reviewers accept a marked line with a reason and flag new exceptions as warnings so they stay visible. Record standing exceptions here:
+
+| Location | Rule | Reason |
+|----------|------|--------|
+| [FILL: or "None"] | | |
 
 ---
 
-## Component Library
+## Enforcement (recommended)
 
-[Reference to component library if using one, e.g., Shadcn, Radix, MUI]
+Agents and reviewers read this file, but a check that runs on every change catches drift no reviewer will. These are optional suggestions; KitTools doesn't install anything.
 
-**Documentation:** [Link to component docs]
-**Storybook:** [Link to Storybook if available]
+- **Lint for raw values:** e.g. `stylelint-declaration-strict-value` or a design-token lint plugin for CSS; a Tailwind arbitrary-value rule (`no-arbitrary-value`) for utility classes.
+- **A ratchet test:** a test that scans UI source for raw values and counts violations per file against a committed baseline, where **new files must be clean and counts may only go down**. It lets an existing project adopt the rules without fixing everything at once.
+- **Point failures at this file:** make each check's failure message name the rule ID, so a failing check leads straight to the rule and its reasoning.
+- **Contrast check on token pairs** (UI-13) whenever tokens change.
+
+**Recorded checks:** [FILL: commands or test files that enforce these rules, or "None yet"]
+
+---
+
+## Off-Limits for Agents
+
+- Never weaken, skip or re-baseline a UI check to make it pass. A failing check means the change is wrong or the contract needs a human decision.
+- Never add a token or a shared component without updating its source and this file in the same change.
+- Never change an existing token's value unless the story asks for it: every screen using it changes too.
+
+---
+
+## Visual Check (optional)
+
+If Playwright (or a similar browser tool) is available, a person can ask for the changed screens to be opened and checked against this contract: computed fonts, colours and spacing match tokens, states render, and focus is visible. KitTools only reminds you that the option exists. Running the app and the browser is up to the session doing the check.

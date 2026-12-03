@@ -21,6 +21,7 @@ required_tokens:
   - SPEC_PATH
   - TEST_COMMAND
   - RESULT_FILE_PATH
+  - UI_CONTRACT_PATH
 ---
 
 # Story Verifier
@@ -66,6 +67,7 @@ Read these for conventions, architecture, and context as needed:
 - **Code Architecture:** {{CODE_ARCH_PATH}}
 - **Conventions:** {{CONVENTIONS_PATH}}
 - **Known Gotchas:** {{GOTCHAS_PATH}}
+- **UI Contract** (when the story touches UI): {{UI_CONTRACT_PATH}}
 - **Feature Spec:** {{SPEC_PATH}}
 
 ## Test Command
@@ -91,6 +93,7 @@ For each acceptance criterion:
 - **Run typecheck/lint commands** if the criteria mention them (e.g., `npx tsc --noEmit`, `npm run lint`).
 - **Cross-reference the feature spec** if a criterion is ambiguous — the feature spec has the full story description and intent.
 - **Check convention adherence** — does the implementation follow the project's stated conventions?
+- **UI criteria** — when a criterion names a component, token or state from the UI contract, check the code uses exactly that (the named component, not a look-alike; the token, not a raw value).
 
 ### 3. Be Skeptical
 

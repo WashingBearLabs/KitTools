@@ -319,6 +319,7 @@ These tokens are used in the agent templates and interpolated by this skill (sup
 | `{{CODE_ARCH_PATH}}` | Path to CODE_ARCH.md |
 | `{{CONVENTIONS_PATH}}` | Path to CONVENTIONS.md |
 | `{{GOTCHAS_PATH}}` | Path to GOTCHAS.md |
+| `{{UI_CONTRACT_PATH}}` | `kit_tools/docs/UI_STYLE_GUIDE.md` if it exists, else `None — this project has no UI contract; follow the existing UI's components and styling.` (autonomous runs resolve this automatically; `project_context.ui_contract` overrides the path) |
 | `{{PRIOR_LEARNINGS}}` | Learnings from completed stories (pruned) |
 | `{{RETRY_CONTEXT}}` | Empty on first attempt; failure details on retry |
 | `{{PREVIOUS_ATTEMPT_DIFF}}` | Git diff from last failed attempt (for retries) |

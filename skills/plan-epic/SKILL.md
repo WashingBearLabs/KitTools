@@ -24,6 +24,7 @@ Read `REFERENCE.md` in this skill directory for detailed examples, heuristics, a
 | `$CLAUDE_PLUGIN_ROOT/templates/specs/FEATURE_SPEC.md` | Yes | Template for new feature spec |
 | `$CLAUDE_PLUGIN_ROOT/templates/specs/EPIC.md` | Yes | Template for epic wrapper |
 | `kit_tools/PRODUCT_VISION.md` | Optional | Product vision for strategic context |
+| `kit_tools/docs/UI_STYLE_GUIDE.md` | Optional | UI contract: tokens, components and rules for UI stories |
 
 ---
 
@@ -153,6 +154,12 @@ Record outcomes as decisions in the spec's Refinement Notes → Research Finding
 
 Implementation Hints in Step 11 are then written **from these findings** — every hint should trace to something actually seen in the codebase.
 
+### UI research (when the feature has user-facing UI)
+
+Read the UI contract (`kit_tools/docs/UI_STYLE_GUIDE.md`) if it exists, then look at the component folder and token source it names. For each screen or component the feature needs, answer: which existing component (and variant) covers it? What's genuinely new and must become a shared component? Does it need tokens the token source lacks? Record the answers in the spec's **Design Considerations** section.
+
+Note the contract's **Status**. If it's `foundation`, or there's no contract and the feature builds more than one screen, plan a **foundation story first**: create the token source (colour roles, type and spacing scales) and the core components this feature needs, and fill in the UI contract's Sources of Truth and Component Inventory. Building screens before that foundation is how every screen ends up slightly different.
+
 ### Landscape research (optional — if elected in Step 2, or elect it now)
 
 Spawn `landscape-researcher` (`$CLAUDE_PLUGIN_ROOT/agents/landscape-researcher.md`), interpolating: `{{IDEA_SUMMARY}}` (the feature + problem), `{{CURRENT_APPROACH}}` (how it's designed today, if rearchitecting — this enables the "what's changed since" diff), `{{PROJECT_CONTEXT}}` (one paragraph from SYNOPSIS), `{{FOCUS_AREAS}}` (what to dig into), `{{RESULT_FILE_PATH}}` = `kit_tools/.landscape_research.json`.
@@ -193,6 +200,17 @@ Then add a static-analysis criterion **only if the project actually has a typech
 When the project has **no** typecheck/lint command, **omit the criterion entirely** — a generic unverifiable `Typecheck/lint passes` checkbox is strictly worse than none: it blocks every story on a gate nobody can satisfy. Likewise prefer the project's real test command for "Full test suite passes" when `TESTING_GUIDE.md` records one.
 
 Doc/config-only stories are exempt (no test criteria at all).
+
+### UI stories
+
+UI work gets its own stories, written as concretely as backend work. Before moving on, check:
+
+- **Every user-visible behaviour has a home.** If a story adds a field, an error, a state or a setting the user must see, some story's criteria say where and how it appears. A UI nobody wrote down gets improvised by the implementer.
+- **Criteria name the contract.** Write "results render in `Card` (variant `outlined`)", "uses `space-4` between items", "shows `EmptyState` when there are no results", not "looks good", "is modern", "matches the design" or a bare "verify in browser". If a criterion can't be checked by reading the code against the UI contract, rewrite it.
+- **States are criteria.** Each screen that loads data covers loading, empty and error-with-retry; each new control covers disabled and visible focus.
+- **Accessibility where the story exercises it.** Keyboard operation for new interactive patterns (menus, dialogs, drag and drop), labels for form fields, focus handling for dialogs. Don't paste every rule into every story.
+- **New shared pieces are registered.** A story that creates a reusable component or token also adds it to the token source or component library and to the UI contract.
+- **Hints name the components.** Each UI story's Implementation Hints give the import path and variant of the components to use (Step 11).
 
 ---
 

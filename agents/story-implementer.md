@@ -20,6 +20,7 @@ required_tokens:
   - RETRY_CONTEXT
   - PREVIOUS_ATTEMPT_DIFF
   - RESULT_FILE_PATH
+  - UI_CONTRACT_PATH
 ---
 
 # Story Implementer
@@ -57,6 +58,7 @@ Read these files for additional context as needed:
 - **Code Architecture:** {{CODE_ARCH_PATH}}
 - **Conventions:** {{CONVENTIONS_PATH}}
 - **Known Gotchas:** {{GOTCHAS_PATH}}
+- **UI Contract** (when the story touches UI): {{UI_CONTRACT_PATH}}
 
 ### Prior Learnings
 {{PRIOR_LEARNINGS}}
@@ -98,6 +100,7 @@ Write the code changes using Edit and Write tools:
 - Make minimal, focused changes — only what the story requires
 - Do not refactor surrounding code or add features not in the acceptance criteria
 - Use existing patterns from the codebase rather than inventing new ones
+- **If the story touches UI** and the project has a UI contract, follow it: build from the components in its Component Inventory, use its semantic tokens for colour, spacing and type (no raw values), cover the states it lists, and register any new shared component or token in the same change. Never weaken a UI lint or ratchet check to get it passing.
 - If you run tests to check your work, only run tests related to the files you changed — do NOT run the full test suite. Use quiet flags (e.g., `-q` for pytest) but let failure tracebacks flow in full. Pipe through `| head -200` as a safety net for runaway output.
 
 ### 4. Format and lint your changes (definition of done)

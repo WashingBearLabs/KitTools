@@ -5,6 +5,74 @@ All notable changes to kit-tools will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+A UI contract and UI reviewers, so new screens stay consistent with the
+existing app instead of drifting a font, card or colour at a time. Contract
+violations can block; nothing subjective ever does.
+
+### Added
+
+- **UI contract** (`templates/docs/UI_STYLE_GUIDE.md`, template 3.0.0) —
+  rewritten from a style-guide stub into a checkable contract built on
+  current UI practice rather than one project's look:
+  - **Sources of Truth**: the token file, component library, import path,
+    fonts, icons and themes. A value or component that isn't in them doesn't
+    exist yet.
+  - **Rules UI-01 to UI-16**, each written so a spec or diff can be checked
+    against it: semantic tokens only, no base tokens or raw values, spacing
+    and type from scales, no inline styles, reuse from the Component
+    Inventory, variants instead of overrides, every state designed, and a
+    WCAG 2.2 AA baseline (keyboard, focus, labels, contrast, target size).
+    Projects add their own as `UI-100`+.
+  - A **Contract Status** of `foundation` or `established`. Only an
+    established contract makes violations blocking. A placeholder or missing
+    contract keeps every UI finding advisory.
+  - A "building a new screen" recipe, a `ui-allow: UI-NN — reason` exception
+    marker, an off-limits list (agents never weaken UI checks), and
+    enforcement suggestions (raw-value lint, a ratchet test) as advice only.
+- **`ui-spec-reviewer`** — a seventh validate-epic reviewer that runs on specs
+  that touch UI:
+  - finds UI the spec needs but no story owns
+  - finds proposed components that duplicate existing ones
+  - flags criteria that can't be checked ("looks good", "verify in browser"),
+    plus missing states and accessibility criteria
+  - with no contract yet, checks whether the epic builds a foundation before
+    building screens
+  - emits a `readiness_score` and appears as a "UI" column in the matrix.
+    Visual UI reuse moved to it from codebase-fit.
+- **`ui-implementation-reviewer`** — a conditional fourth validate-implementation
+  reviewer, run in parallel when the diff touches UI:
+  - checks new and changed lines only against the contract; legacy code never
+    blocks
+  - with an established contract, clear violations are critical and go
+    through the normal fix loop; everything else is advisory
+- **Optional visual check** — after a UI change, supervised and manual
+  validate-implementation runs offer to check the changed screens with
+  Playwright, and the agent handles the setup. It's a reminder, not a
+  dependency: autonomous runs only note that it wasn't run, and its findings
+  never block.
+
+### Changed
+
+- **Implementer and verifier** get a UI Contract path in their context. The
+  orchestrator passes it only when the project has a contract (overridable
+  with `project_context.ui_contract`), so non-UI projects see a one-line
+  note. The implementer builds UI from the contract's components and tokens.
+  The verifier checks that criteria naming a component or token use exactly
+  that.
+- **plan-epic** — UI research step (read the contract, map each screen to
+  existing components, plan a foundation story when there's no contract) and
+  UI story guidance: every user-visible behaviour has a home, and criteria
+  name contract components, tokens and states instead of "looks good" or
+  "verify in browser".
+- **Feature spec template** (2.8.0) — Design Considerations is now the UI
+  plan (screens, reused components, new components and tokens, states), and
+  the UI criteria example replaces "Verify in browser".
+- **Older style guides** — a `UI_STYLE_GUIDE.md` from the previous template
+  is reviewed in foundation mode (advisory). Upgrade it with
+  `/kit-tools:seed-template docs/UI_STYLE_GUIDE.md --force`.
+
 ## [2.12.0] - 2026-12-03
 
 Fixes for relaunches that never opened the PR, validation sessions that ran

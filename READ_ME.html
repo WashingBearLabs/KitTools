@@ -1030,7 +1030,7 @@
       <div class="phase-body">
         <div class="step">
           <div class="step-cmd"><span class="step-cmd-text">/kit-tools:validate-epic</span></div>
-          <div class="step-desc">Six parallel agent reviews per feature spec. Results are consolidated and presented together; re-run individual reviewers selectively after spec updates. For small, low-risk epics the skill may <em>suggest</em> a 3-reviewer quick tier — the full panel stays the default, and you always make the call. Each reviewer also returns a <strong>1–10 readiness score</strong> anchored to its verdict — reported as a per-reviewer vector (never averaged), so the re-run-vs-execute call is legible and the gate reads the worst reviewer.</div>
+          <div class="step-desc">Six parallel agent reviews per feature spec, plus a UI review on specs that touch UI (checked against the project's UI contract, never on taste). Results are consolidated and presented together; re-run individual reviewers selectively after spec updates. For small, low-risk epics the skill may <em>suggest</em> a 3-reviewer quick tier — the full panel stays the default, and you always make the call. Each reviewer also returns a <strong>1–10 readiness score</strong> anchored to its verdict — reported as a per-reviewer vector (never averaged), so the re-run-vs-execute call is legible and the gate reads the worst reviewer.</div>
           <div class="badges">
             <span class="badge-agent">spec-completionist-reviewer</span>
             <span class="badge-agent">story-quality-reviewer</span>
@@ -1038,9 +1038,10 @@
             <span class="badge-agent">codebase-fit-reviewer</span>
             <span class="badge-agent">spec-security-reviewer</span>
             <span class="badge-agent">spec-second-opinion <span style="font-size:9px;opacity:0.7;">(cross-model)</span></span>
+            <span class="badge-agent">ui-spec-reviewer <span style="font-size:9px;opacity:0.7;">(UI specs)</span></span>
           </div>
         </div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr 1fr 1fr; gap: 8px;">
+        <div style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px;">
           <div class="step" style="text-align: center;">
             <div style="font-size: 10.5px; color: var(--phase-prevalid); font-family: var(--font-mono); margin-bottom: 4px;">Review 1</div>
             <div style="font-size: 11px; color: var(--text-secondary);">Are we missing any features or flows?</div>
@@ -1064,6 +1065,10 @@
           <div class="step" style="text-align: center;">
             <div style="font-size: 10.5px; color: var(--phase-prevalid); font-family: var(--font-mono); margin-bottom: 4px;">Review 6</div>
             <div style="font-size: 11px; color: var(--text-secondary);">Cross-model architecture &amp; alternatives</div>
+          </div>
+          <div class="step" style="text-align: center;">
+            <div style="font-size: 10.5px; color: var(--phase-prevalid); font-family: var(--font-mono); margin-bottom: 4px;">Review 7 · UI</div>
+            <div style="font-size: 11px; color: var(--text-secondary);">Unowned UI, component reuse, UI contract fit</div>
           </div>
         </div>
         <div class="feedback-banner revision">
@@ -1146,11 +1151,12 @@
       <div class="phase-body">
         <div class="step">
           <div class="step-cmd"><span class="step-cmd-text">/kit-tools:validate-implementation</span></div>
-          <div class="step-desc">Four parallel review passes against the full branch diff (<code style="color:var(--text-code);font-family:var(--font-mono);font-size:11px;">git diff main...HEAD</code>). Critical findings auto-fixed, remainder logged.</div>
+          <div class="step-desc">Four parallel review passes against the full branch diff (<code style="color:var(--text-code);font-family:var(--font-mono);font-size:11px;">git diff main...HEAD</code>), plus a UI contract review of new and changed lines when the diff touches UI. Critical findings auto-fixed, remainder logged. After UI changes, supervised runs offer an optional Playwright visual check.</div>
           <div class="badges">
             <span class="badge-agent">code-quality-validator</span>
             <span class="badge-agent">security-reviewer</span>
             <span class="badge-agent">feature-compliance-reviewer</span>
+            <span class="badge-agent">ui-implementation-reviewer (UI diffs)</span>
             <span class="badge-agent">feature-fixer (auto-fix)</span>
             <span class="badge-out">AUDIT_FINDINGS.md</span>
           </div>

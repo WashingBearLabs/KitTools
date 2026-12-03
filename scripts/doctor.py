@@ -262,11 +262,12 @@ EPIC_REVIEWER_AGENTS = (
     "story-quality-reviewer.md",
     "spec-security-reviewer.md",
     "spec-second-opinion.md",
+    "ui-spec-reviewer.md",  # conditional: runs on specs that touch UI
 )
 
 
 def check_epic_reviewer_scores() -> None:
-    """The six validate-epic spec reviewers must each emit a per-reviewer
+    """The validate-epic spec reviewers must each emit a per-reviewer
     `readiness_score` (1–10, band-anchored to the verdict — canonical source:
     agents/FINDING_SCHEMA.md). The score feeds validate-epic's gate and the
     run trace; a reviewer that silently drops it loses that signal, and the

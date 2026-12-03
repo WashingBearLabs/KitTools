@@ -60,7 +60,7 @@ Flag stale hints as **warning** (implementer will waste time following a dead tr
 This is the highest-value lens. Search the codebase for existing code that the spec should leverage but doesn't mention:
 
 - **Utility functions**: Grep for utilities, helpers, and shared functions related to what the spec proposes to build. If a `parseConfig()`, `formatDate()`, `validateInput()`, or similar utility already exists and the spec proposes building equivalent functionality, that's a finding.
-- **Shared components**: If the spec proposes UI work, check existing components. Are there shared layouts, form components, or patterns that should be reused?
+- **UI components**: Leave visual UI reuse (shared layouts, form components, design tokens) to the UI reviewer, which runs alongside you on specs that touch UI. You still cover the non-visual code behind a screen: data fetching, state management, API clients.
 - **Services and abstractions**: If the spec proposes a new service or abstraction, check if an existing one could be extended. A new `NotificationService` when `AlertService` already does 80% of the work is a duplication risk.
 - **Configuration patterns**: Check how the codebase handles configuration, environment variables, feature flags. If the spec proposes a novel approach, flag it.
 - **Error handling patterns**: How does the codebase handle errors? If the spec implies error handling but doesn't reference the established pattern, flag it.

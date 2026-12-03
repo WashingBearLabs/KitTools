@@ -21,6 +21,21 @@ PERSISTENT_LEARNINGS_FILE = os.path.join("kit_tools", ".execution-learnings.json
 PERSISTENT_LEARNINGS_MAX = 50
 PERSISTENT_LEARNINGS_INJECT = 5
 
+UI_CONTRACT_DEFAULT = "kit_tools/docs/UI_STYLE_GUIDE.md"
+UI_CONTRACT_NONE = "None — this project has no UI contract; follow the existing UI's components and styling."
+
+
+def ui_contract_ref(config: dict) -> str:
+    """Path to the project's UI contract, or a note that there isn't one.
+
+    Only points agents at the file when it exists, so a project without a
+    frontend never sends them looking for a missing doc.
+    """
+    rel = config.get("project_context", {}).get("ui_contract", UI_CONTRACT_DEFAULT)
+    project_dir = config.get("project_dir") or "."
+    full = rel if os.path.isabs(rel) else os.path.join(project_dir, rel)
+    return rel if os.path.isfile(full) else UI_CONTRACT_NONE
+
 
 def _trim_section(prompt: str, section_header: str, replacement: str) -> str:
     """Replace a markdown section's body with a shorter replacement.
@@ -398,6 +413,7 @@ def build_implementation_prompt(
     prompt = prompt.replace("{{CODE_ARCH_PATH}}", context.get("code_arch", "kit_tools/arch/CODE_ARCH.md"))
     prompt = prompt.replace("{{CONVENTIONS_PATH}}", context.get("conventions", "kit_tools/docs/CONVENTIONS.md"))
     prompt = prompt.replace("{{GOTCHAS_PATH}}", context.get("gotchas", "kit_tools/docs/GOTCHAS.md"))
+    prompt = prompt.replace("{{UI_CONTRACT_PATH}}", ui_contract_ref(config))
     prompt = prompt.replace(
         "{{PRIOR_LEARNINGS}}",
         "\n".join(f"- {l}" for l in prior_learnings) if prior_learnings else "None yet"
@@ -518,6 +534,7 @@ def build_verification_prompt(
     prompt = prompt.replace("{{CODE_ARCH_PATH}}", context.get("code_arch", "kit_tools/arch/CODE_ARCH.md"))
     prompt = prompt.replace("{{CONVENTIONS_PATH}}", context.get("conventions", "kit_tools/docs/CONVENTIONS.md"))
     prompt = prompt.replace("{{GOTCHAS_PATH}}", context.get("gotchas", "kit_tools/docs/GOTCHAS.md"))
+    prompt = prompt.replace("{{UI_CONTRACT_PATH}}", ui_contract_ref(config))
     prompt = prompt.replace("{{SPEC_PATH}}", spec_path or "Not available")
     prompt = prompt.replace("{{TEST_COMMAND}}", test_section)
     # Result file path for the agent to write to

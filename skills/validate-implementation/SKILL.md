@@ -1,11 +1,11 @@
 ---
 name: validate-implementation
-description: Validate a feature branch against its feature spec with code quality, security, and compliance checks
+description: Validate a feature branch against its feature spec with code quality, security, compliance, and (when the diff touches UI) UI contract checks
 ---
 
 # Validate Implementation
 
-Run a comprehensive validation of a feature branch against its feature spec. Reviews the entire branch diff for code quality, security, testing, and feature spec compliance.
+Run a comprehensive validation of a feature branch against its feature spec. Reviews the entire branch diff for code quality, security, testing, feature spec compliance, and consistency with the project's UI contract when the diff touches UI.
 
 Read `REFERENCE.md` in this skill directory for detailed finding formats, agent interpolation, and edge cases.
 
@@ -16,6 +16,7 @@ Read `REFERENCE.md` in this skill directory for detailed finding formats, agent 
 | Quality agent | `$CLAUDE_PLUGIN_ROOT/agents/code-quality-validator.md` | Yes |
 | Security agent | `$CLAUDE_PLUGIN_ROOT/agents/security-reviewer.md` | Yes |
 | Compliance agent | `$CLAUDE_PLUGIN_ROOT/agents/feature-compliance-reviewer.md` | Yes |
+| UI agent | `$CLAUDE_PLUGIN_ROOT/agents/ui-implementation-reviewer.md` | When the diff touches UI |
 | Fixer agent | `$CLAUDE_PLUGIN_ROOT/agents/feature-fixer.md` | For autonomous |
 | Findings template | `$CLAUDE_PLUGIN_ROOT/templates/AUDIT_FINDINGS.md` | Yes |
 
@@ -81,9 +82,9 @@ If the full diff exceeds ~60KB, summarize before interpolating into agent prompt
 
 ---
 
-> **Run the three reviews in parallel.** Steps 3, 4, and 5 spawn independent, read-only reviewer agents that write to separate result files — **spawn all three via the Task tool in a single message** so they run concurrently, then collect all three result files. Do not run them one after another. (Step 4b, test execution, is deterministic and runs alongside them.)
+> **Run the reviews in parallel.** Steps 3, 4, 5 and (when it applies) 5b spawn independent, read-only reviewer agents that write to separate result files — **spawn them all via the Task tool in a single message** so they run concurrently, then collect every result file. Do not run them one after another. (Step 4b, test execution, is deterministic and runs alongside them.)
 
-> **Model selection (read once).** Resolve the `reviewer` role from `kit_tools/model_preferences.json` and apply it to all three reviewer Task calls below — pass it as each call's `model` parameter, or omit `model` when the role is unset (the agent runs on the session model). If the file doesn't exist, present the canonical Selection menu **once**, write the file, then proceed; don't prompt on later runs. See `$CLAUDE_PLUGIN_ROOT/skills/configure-models/REFERENCE.md` → "Lazy first-run contract". Users change choices via `/kit-tools:configure-models`.
+> **Model selection (read once).** Resolve the `reviewer` role from `kit_tools/model_preferences.json` and apply it to every reviewer Task call below — pass it as each call's `model` parameter, or omit `model` when the role is unset (the agent runs on the session model). If the file doesn't exist, present the canonical Selection menu **once**, write the file, then proceed; don't prompt on later runs. See `$CLAUDE_PLUGIN_ROOT/skills/configure-models/REFERENCE.md` → "Lazy first-run contract". Users change choices via `/kit-tools:configure-models`.
 
 ## Step 3: Code Quality Review
 
@@ -130,13 +131,23 @@ Reviews:
 - **5b: Scope creep** — Changes outside feature spec scope? (warning)
 - **5c: Intent alignment** — Do changes match feature spec goals?
 
-**Steps 3, 4, and 5 are spawned together in one message (see the note above Step 3) — collect all three result files before moving on.**
+---
+
+## Step 5b: UI Contract Review (when the diff touches UI)
+
+**Run it when** the changed files include UI source: components, pages, views or templates (e.g. `.tsx`, `.jsx`, `.vue`, `.svelte`, `.astro`, `.html`, server templates), stylesheets (`.css`, `.scss`, `.less`), or files in the component or style folders the UI contract names. **Skip it** when no changed file is UI.
+
+Interpolate `ui-implementation-reviewer.md` with the diff, file list, spec path, conventions path and `{{UI_CONTRACT_PATH}}` (`kit_tools/docs/UI_STYLE_GUIDE.md` if it exists, otherwise `"None — the project has no UI contract yet."`), and `{{RESULT_FILE_PATH}} = kit_tools/.validate_impl_ui.json`. Spawn via Task tool alongside Steps 3–5. Read the result file and parse `findings[]` using the unified Finding Schema; note its `mode` and `visual_check`.
+
+The reviewer only judges new and changed lines. With an `established` contract, clear rule violations (raw values where a token exists, a rebuilt component, a clickable `div`) are **critical** and go through the normal fix loop. With a `foundation` contract or none, everything it reports is advisory. Nothing it reports is about taste.
+
+**Steps 3, 4, 5 and 5b are spawned together in one message (see the note above Step 3) — collect every result file before moving on.**
 
 ---
 
 ## Step 6: Process & Fix
 
-### Aggregate findings from Steps 3, 4, 4b, 5.
+### Aggregate findings from Steps 3, 4, 4b, 5, 5b.
 
 All findings arrive in the same shape (unified Finding Schema), so merging them is straightforward: concatenate each review's `findings[]` array, tagging each entry with its `review_type` so later presentation can group by source. Assign IDs: `YYYY-MM-DD-NNN`. Each result file also carries `canonical_verdict` (`ready|needs-work|not-ready`) alongside the native `overall_verdict` — prefer it when summarizing per-reviewer verdicts; fall back to the native field for results from pre-2.7.0 agents.
 
@@ -151,7 +162,7 @@ All findings arrive in the same shape (unified Finding Schema), so merging them 
 
 ## Step 7: Re-validate (max 3 loops)
 
-If fixes applied: re-capture diff, re-run Steps 3-5. Stop when no criticals or 3 loops done.
+If fixes applied: re-capture diff, re-run Steps 3–5b. Stop when no criticals or 3 loops done.
 
 ---
 
@@ -166,6 +177,18 @@ If fixes applied: re-capture diff, re-run Steps 3-5. Stop when no criticals or 3
 ## Step 9: Report & Next Step
 
 Report: branch, files changed, validation loops, finding counts by severity.
+
+### Optional visual check (UI changes only)
+
+If Step 5b ran and returned `visual_check: "recommended"`:
+
+- **Supervised, guarded or manual runs:** ask the user once:
+  > "This branch changed UI. Would you like me to check the changed screens against the UI contract in a browser with Playwright? It's optional; the code review above already ran."
+
+  If they say yes, you handle the setup: use a Playwright MCP server or browser tool if one is connected, otherwise check for `npx playwright` and offer to install it **for this check only** (don't add it to the project's dependencies unless the user asks). Start the app the way the project documents it, open each changed screen, and check what's measurable against the contract: computed font families, colours and spacing match tokens; loading, empty and error states render; focus is visible when tabbing. Take screenshots for the user. Log what you find as **warning** or **info** findings in Step 8 — a visual check never blocks completion on its own. Stop the app when you're done.
+- **Autonomous runs:** don't ask and don't run a browser. Add one info line to the report: "UI changed; optional visual check not run."
+
+If the user says no, or Step 5b didn't run, skip this.
 
 ### Pause on critical findings (autonomous mode only)
 
@@ -186,6 +209,7 @@ If autonomous mode AND critical findings remain:
 ## Notes
 
 - Warning/info findings are advisory. Critical findings pause autonomous execution.
+- The UI review (Step 5b) is conditional, judges consistency with the project's UI contract rather than taste, and can only block with an `established` contract. The Playwright visual check is an optional offer, never a dependency.
 - Step 4b auto-detects and runs the project's test suite. Test failures are critical.
 - Missing context docs (CONVENTIONS, GOTCHAS, etc.) — validators use general best practices.
 - Can be run manually at any time, or automatically by the orchestrator.

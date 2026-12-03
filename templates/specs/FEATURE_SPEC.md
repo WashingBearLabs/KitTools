@@ -1,4 +1,4 @@
-<!-- Template Version: 2.7.0 -->
+<!-- Template Version: 2.8.0 -->
 ---
 feature: {{FEATURE_NAME}}
 status: active
@@ -112,8 +112,13 @@ Implementation Hints, or the implementer will pause the run to ask.
      command (e.g. `ruff check .`, `eslint src/`, `tsc --noEmit`). If it has
      none, DELETE the line — a generic unverifiable "Typecheck/lint passes"
      blocks every story on a gate nobody can satisfy. -->
-<!-- For UI stories, add: -->
-<!-- - [ ] Verify in browser -->
+<!-- For UI stories, add concrete criteria that name what the UI contract
+     (kit_tools/docs/UI_STYLE_GUIDE.md) provides, e.g.:
+     - [ ] Results render in `Card` (variant `outlined`); no new card markup
+     - [ ] Shows `Skeleton` while loading, `EmptyState` with no results, `ErrorState` with retry on failure
+     - [ ] Colours, spacing and type use contract tokens only (no raw values)
+     - [ ] Filter controls are keyboard-operable and every field has a label
+     Never "looks good", "is modern", or a bare "verify in browser". -->
 <!-- For doc/config-only stories, remove the test criteria above -->
 
 ### US-002: {{Story Title}}
@@ -181,11 +186,18 @@ Link to relevant CODE_ARCH.md sections.
 ## Design Considerations
 
 <!--
-Optional. UI/UX requirements, mockups, existing components to reuse.
+Fill this in when the feature has user-facing UI; delete it otherwise.
+It's the UI plan the UI reviewer and the implementer work from: which
+existing components and tokens each screen uses, and what's new.
+Name things from the project's UI contract (kit_tools/docs/UI_STYLE_GUIDE.md).
 -->
 
-- {{UI/UX requirement}}
-- {{Link to mockup if available}}
+- **Screens / surfaces:** {{each screen or component this feature adds or changes, and the story that owns it}}
+- **Reuses:** {{existing components and variants, e.g. `Card` (outlined), `DataTable`, `EmptyState`}}
+- **New shared components:** {{name, where it goes, the story that registers it in the inventory — or "None"}}
+- **New tokens:** {{tokens to add to the token source — or "None"}}
+- **States:** {{loading / empty / error / disabled handling, per screen}}
+- **Mockup:** {{link, if any}}
 
 ## Related Documentation
 
