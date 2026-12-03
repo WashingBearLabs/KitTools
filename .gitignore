@@ -60,3 +60,6 @@ kit_tools/.execution-notifications
 
 # Local Claude Code settings (user-specific tool permissions; never ship)
 .claude/settings.local.json
+
+# Workflow process spec (research, not yet shipped)
+coding-workflow.md
