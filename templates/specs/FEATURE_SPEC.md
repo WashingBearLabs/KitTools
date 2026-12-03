@@ -23,7 +23,9 @@ Quick summary:
 - session_ready: true once story-quality checks pass; false blocks execution
 - depends_on: [feature-names] — hard gate, empty list OK
 - vision_ref: free-form reference into PRODUCT_VISION.md (optional)
-- size: S | M | L | XL — controls session timeouts and model escalation (default M if omitted)
+- size: S | M | L | XL — controls session timeouts and model escalation (default M if omitted).
+  One story can override it with a `**Size:** XL` line under its header (e.g. a long
+  live-deploy story in an otherwise M spec). Size is re-read before every attempt.
 - type: feature | epic-child
 - epic / epic_seq / epic_final: only populated for epic-child specs
 - created / updated: YYYY-MM-DD
@@ -82,6 +84,9 @@ a paid or irreversible action, a sign-off), start its title with [HUMAN]:
 Autonomous execution never runs a [HUMAN] story. It records it as
 awaiting_human, and the spec isn't archived until the operator does it and
 ticks its checkboxes. Keep [HUMAN] stories small and put them last.
+If the run itself has the operator's go-ahead for a gated step (a live
+action the project's AGENTS.md says needs approval), say so in that story's
+Implementation Hints, or the implementer will pause the run to ask.
 -->
 
 ### US-001: {{Story Title}}

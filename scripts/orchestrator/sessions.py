@@ -143,17 +143,67 @@ def is_session_error(output: str) -> bool:
     return output.startswith("SESSION_ERROR:") or output.startswith("SESSION_ERROR_PERMANENT:")
 
 
-def get_size_timeouts(spec_path: str | None) -> tuple[int, int]:
-    """Read optional size hint from spec frontmatter and return (impl_timeout, verify_timeout).
+# Spec- and epic-level validation sessions run the whole suite plus a review
+# panel, so they get more than an implementation session of the same size
+# (issue #17). `validation_timeout` in the config overrides these.
+VALIDATION_TIMEOUTS = {"S": 900, "M": 1200, "L": 1800, "XL": 2400}
+_SIZE_RANK = {"S": 0, "M": 1, "L": 2, "XL": 3}
 
-    Supported sizes: S, M (default), L, XL. Unrecognized values log a warning and use M.
+
+def spec_size(spec_path: str | None) -> str:
+    """The spec's declared size (S/M/L/XL), M when absent or unrecognized."""
+    if not spec_path or not os.path.exists(spec_path):
+        return "M"
+    size = str((parse_spec_frontmatter(spec_path) or {}).get("size", "M")).upper()
+    return size if size in VALIDATION_TIMEOUTS else "M"
+
+
+def get_validation_timeout(config: dict, spec_paths: list[str | None]) -> int:
+    """Timeout for a validation session over ``spec_paths``.
+
+    The config's ``validation_timeout`` wins; otherwise the largest spec's size
+    picks from VALIDATION_TIMEOUTS. Archived specs are looked up by basename
+    under ``kit_tools/specs/archive/`` if the original path has gone.
     """
-    size_map = {
-        "S": (600, 300),
-        "M": (IMPL_SESSION_TIMEOUT, VERIFY_SESSION_TIMEOUT),
-        "L": (1500, 900),
-        "XL": (1800, 1200),
-    }
+    override = config.get("validation_timeout")
+    if isinstance(override, int) and not isinstance(override, bool) and override > 0:
+        return override
+    sizes = ["M"]
+    for path in spec_paths:
+        if path and not os.path.exists(path) and config.get("project_dir"):
+            archived = os.path.join(
+                config["project_dir"], "kit_tools", "specs", "archive", os.path.basename(path)
+            )
+            if os.path.exists(archived):
+                path = archived
+        sizes.append(spec_size(path))
+    return VALIDATION_TIMEOUTS[max(sizes, key=_SIZE_RANK.__getitem__)]
+
+
+def describe_session_error(output: str) -> str:
+    """'timed out after 1200s' or 'errored', for pause messages."""
+    match = re.search(r"Timed out after (\d+)s", output or "")
+    return f"timed out after {match.group(1)}s" if match else "errored"
+
+
+SIZE_TIMEOUTS = {
+    "S": (600, 300),
+    "M": (IMPL_SESSION_TIMEOUT, VERIFY_SESSION_TIMEOUT),
+    "L": (1500, 900),
+    "XL": (1800, 1200),
+}
+
+
+def get_size_timeouts(spec_path: str | None, size: str | None = None) -> tuple[int, int]:
+    """Return (impl_timeout, verify_timeout) for a size.
+
+    ``size`` (a per-story override) wins when it's a known size; otherwise the
+    spec frontmatter's ``size`` is read. Supported sizes: S, M (default), L, XL.
+    Unrecognized values log a warning and use M.
+    """
+    size_map = SIZE_TIMEOUTS
+    if size and str(size).upper() in size_map:
+        return size_map[str(size).upper()]
     if not spec_path or not os.path.exists(spec_path):
         return size_map["M"]
     fm = parse_spec_frontmatter(spec_path)
@@ -459,8 +509,12 @@ def read_implementation_result(project_dir: str) -> tuple[dict | None, str]:
     if result is not None:
         if "story_id" not in result:
             return None, "Implementation result missing 'story_id' field"
-        if result.get("status") not in ("complete", "partial", "failed"):
+        if result.get("status") not in ("complete", "partial", "failed", "blocked"):
             return None, f"Implementation result has invalid 'status': {result.get('status')}"
+        # `blocked` pauses the run without charging an attempt (issue #22), so
+        # it must say why; a bare `blocked` is treated as an invalid result.
+        if result["status"] == "blocked" and not str(result.get("blocked_reason") or "").strip():
+            return None, "Implementation result has status 'blocked' but no 'blocked_reason'"
         for optional in ("learnings", "issues", "files_changed"):
             if optional not in result:
                 log(f"  Note: implementation result missing optional field '{optional}'")

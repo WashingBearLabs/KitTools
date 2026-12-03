@@ -155,8 +155,8 @@ def execution_order_note(spec_path: str) -> str | None:
 def parse_stories_from_spec(spec_path: str) -> list[dict]:
     """Parse user stories from a feature spec markdown file.
 
-    Returns a list of dicts with keys: id, title, description, criteria,
-    criteria_text — in execution order: the spec's declared ``execution_order``
+    Returns a list of dicts with keys: id, title, description, hints, size
+    (a per-story ``**Size:**`` override, or None), criteria, criteria_text — in execution order: the spec's declared ``execution_order``
     (frontmatter or "Execution order:" line) when present, document order
     otherwise.
     """
@@ -199,6 +199,12 @@ def parse_stories_from_spec(spec_path: str) -> list[dict]:
         )
         hints = hints_match.group(1).strip() if hints_match else ""
 
+        # Optional per-story size override, e.g. `**Size:** XL` (issue #20).
+        size_match = re.search(
+            r"^\*\*Size:\*\*\s*(XL|S|M|L)\b", story_content, re.MULTILINE | re.IGNORECASE
+        )
+        size = size_match.group(1).upper() if size_match else None
+
         # Extract acceptance criteria
         criteria = []
         criteria_pattern = re.compile(r"^- \[[ x]\] (.+)$", re.MULTILINE)
@@ -214,6 +220,7 @@ def parse_stories_from_spec(spec_path: str) -> list[dict]:
             "title": story_title,
             "description": description,
             "hints": hints,
+            "size": size,
             "criteria": criteria,
             "criteria_text": "\n".join(
                 f"- [ ] {c}" for c in criteria

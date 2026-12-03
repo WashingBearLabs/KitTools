@@ -84,6 +84,17 @@ When `epic_specs` is present, the orchestrator runs in epic mode. When absent, i
 
 `completion_strategy` controls post-execution behavior: `"pr"` (push + create GitHub PR, recommended), `"merge"` (auto-merge to main, blocked if validation finds critical issues), or `"none"` (leave branch as-is). Default: `"pr"`.
 
+**Session timeouts (optional).** Implementation and verification timeouts come from the spec's `size` (a story's own `**Size:**` line wins), and are re-read before every attempt, so raising a size takes effect on the next attempt without a restart:
+
+| Size | Implement | Verify | Validation (spec / epic-wide) |
+|---|---|---|---|
+| S | 600s | 300s | 900s |
+| M (default) | 900s | 600s | 1200s |
+| L | 1500s | 900s | 1800s |
+| XL | 1800s | 1200s | 2400s |
+
+Epic-wide validation uses the largest spec's size. Two config keys override these for every story and spec, in whole seconds: `verify_timeout` and `validation_timeout`. Set them when the project's full test suite alone takes longer than the table allows (a 20-minute suite needs a `validation_timeout` well above 1200). A validation session that times out twice pauses the run with a message that says it timed out, rather than that validation failed.
+
 ---
 
 ## Config Creation Pattern
@@ -263,6 +274,7 @@ Story `status`:
 | `skipped` | Supervisor `skip_story` | No. Counts as outstanding |
 | `split` | Supervisor `split_story`; replaced by new stories | No |
 | `awaiting_human` | A `[HUMAN]` story, never run autonomously | No. Counts as outstanding |
+| `blocked` | The implementer reported it needs the operator; the run is paused | Yes, after the operator resumes |
 
 State from orchestrators before 2.11.1 recorded skips and splits as `failed` with `failure_type` `SUPERVISOR_SKIP` / `SUPERVISOR_SPLIT`; those are read as `skipped` / `split`.
 
@@ -270,11 +282,23 @@ State from orchestrators before 2.11.1 recorded skips and splits as `failed` wit
 
 A story whose title starts with `[HUMAN]` (`### US-007: [HUMAN] Run the live deploy`) is a step only the operator can do: a live deploy, a paid action, a sign-off. The orchestrator never hands it to the implementer. It records the story as `awaiting_human` and moves on.
 
+### Stories blocked on the operator
+
+An implementer that hits a step only the operator can clear (the project requires explicit approval for a live action and the hints don't give it, missing credentials, a paid or irreversible action) does what it can, commits it, and reports `status: "blocked"` with a `blocked_reason` and `operator_action`. The orchestrator then, in every mode:
+
+- keeps the attempt's work on `<branch>-<story>-blocked`, which the next attempt starts from;
+- doesn't charge the attempt to the retry limit (attempt numbers still go up, so the log never repeats one);
+- writes a pause file saying what's needed, sends a critical notification (desktop too), and writes `.supervisor_stop` with `needs-review`, because the supervisor can't approve anything.
+
+To continue, put the go-ahead or missing piece in the story's **Implementation Hints** (each attempt re-reads the story), then remove the pause file. Or queue a skip/split and leave the pause file in place. To avoid the pause, say in the hints up front when a run has the operator's approval, or make the step a `[HUMAN]` story.
+
+Attempt numbers also stay cumulative across guarded retry-exhaustion pauses: a new round after a pause continues from the last number instead of starting again at 2.
+
 ### Specs with outstanding stories
 
 A spec that ends with `skipped` or `awaiting_human` stories (checkboxes still unticked) is **not** validated, tagged or archived. Its work is committed, its state entry gets `status: "incomplete"` and an `outstanding` list, and the epic carries on with the next spec. A later spec that `depends_on` it stops at the dependency gate.
 
-When the loop finishes with any incomplete spec, the run ends as `incomplete`: no epic-wide validation, PR or merge, and a warning notification lists the stories. To finish, do those stories, tick their acceptance-criteria checkboxes, and relaunch `/kit-tools:execute-epic`. The relaunch passes over the ticked stories, then validates, archives and completes as normal. To have the orchestrator retry a skipped story instead, delete that story's entry from `.execution-state.json` before relaunching.
+When the loop finishes with any incomplete spec, the run ends as `incomplete`: no epic-wide validation, PR or merge, and a warning notification lists the stories. To finish, do those stories, tick their acceptance-criteria checkboxes in the worktree's copy of the spec, commit on the epic branch there, and relaunch `/kit-tools:execute-epic` (its Step 0 reuses the existing worktree and config). The relaunch passes over the ticked stories, then validates, archives and completes as normal. To have the orchestrator retry a skipped story instead, delete that story's entry from `.execution-state.json` before relaunching.
 
 ---
 

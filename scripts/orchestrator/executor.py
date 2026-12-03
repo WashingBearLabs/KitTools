@@ -10,12 +10,15 @@ from .events import log_event, write_notification
 from .execution_log import log_story_failure, log_story_success
 from .git_ops import (
     check_git_clean_recovery,
+    commit_spec_edits,
     commit_tracking_files,
     create_attempt_branch,
     delete_attempt_branch,
     get_head_commit,
     GitRecoveryFailed,
+    keep_blocked_attempt,
     merge_attempt_branch,
+    restore_blocked_work,
 )
 from .prompts import (
     DIFF_CONTENT_MAX,
@@ -43,6 +46,7 @@ from .specs import (
     find_next_uncompleted_story,
     is_human_story,
     parse_spec_frontmatter,
+    parse_stories_from_spec,
     update_spec_checkboxes,
 )
 from .state import (
@@ -56,6 +60,7 @@ from .supervisor import (
     handle_control_action,
     pause_file_exists,
     read_control_file,
+    signal_supervisor_stop,
     wait_for_pause_removal,
     write_health_snapshot,
 )
@@ -86,6 +91,128 @@ PAUSE_RESUME_HELP = (
     "and do NOT remove this file. The orchestrator clears the pause itself and "
     "applies the action without retrying.\n"
 )
+
+
+TIMEOUT_SIZE_HINT = (
+    "  Size is re-read before each attempt: raise `size` in the spec frontmatter, "
+    "or add `**Size:** XL` under the story header, to give the next attempt more "
+    "time (`verify_timeout` in the config overrides the verify budget)."
+)
+
+
+def _fresh_story(spec_path: str, story_id: str) -> dict | None:
+    """The story as the spec file has it now, or None."""
+    if not spec_path or not os.path.exists(spec_path):
+        return None
+    for s in parse_stories_from_spec(spec_path):
+        if s["id"] == story_id:
+            return s
+    return None
+
+
+def _attempt_size(spec_path: str, story_id: str, config: dict) -> tuple[int, int, str]:
+    """(impl_timeout, verify_timeout, size) for the next attempt of a story.
+
+    A story's own `**Size:**` line beats the spec's frontmatter `size`. The
+    config's `verify_timeout` overrides the verify budget for every size.
+    """
+    fresh = _fresh_story(spec_path, story_id)
+    override = fresh.get("size") if fresh else None
+    impl_timeout, verify_timeout = get_size_timeouts(spec_path, size=override)
+    size = override
+    if size is None:
+        size = "M"
+        if spec_path and os.path.exists(spec_path):
+            size = str((parse_spec_frontmatter(spec_path) or {}).get("size", "M")).upper()
+    verify_override = config.get("verify_timeout")
+    if isinstance(verify_override, int) and not isinstance(verify_override, bool) \
+            and verify_override > 0:
+        verify_timeout = verify_override
+    return impl_timeout, verify_timeout, size
+
+
+def _pause_for_operator(
+    story: dict, attempt: int, impl_result: dict, config: dict, state: dict,
+    spec_path: str, feature_name: str, spec_key: str | None,
+    feature_branch: str, attempt_branch: str,
+) -> str:
+    """Pause on an implementer `blocked` result (issue #22).
+
+    Only the operator can clear an authorization, credential or paid-action
+    block, so retrying just burns attempts and throws away the work each time.
+    Instead: keep the attempt's work, pause in every mode, tell the operator
+    (desktop notification + supervisor stop, since the supervisor can't
+    authorize anything), and on resume retry from the kept work.
+
+    Returns the control-action result after the pause: "abort",
+    "stories_updated" (skipped/split), or "retry".
+    """
+    project_dir = config["project_dir"]
+    sid = story["id"]
+    reason = str(impl_result.get("blocked_reason") or "").strip()
+    action = str(impl_result.get("operator_action") or "").strip()
+    log(f"  {sid} is blocked on the operator: {reason[:300]}")
+    if action:
+        log(f"  Operator action: {action[:300]}")
+
+    kept = keep_blocked_attempt(project_dir, feature_branch, attempt_branch, sid)
+    clean_result_files(project_dir)
+    failure = reason + (f" Operator action: {action}" if action else "")
+    update_state_story(
+        state, sid, "blocked", attempt, [f"Attempt {attempt} blocked on the operator: {reason[:200]}"],
+        failure[:500], spec_key=spec_key, failure_type="BLOCKED_NEEDS_OPERATOR",
+    )
+    stories = state["specs"][spec_key]["stories"] if spec_key is not None else state["stories"]
+    if kept:
+        stories[sid]["blocked_branch"] = kept
+    else:
+        stories[sid].pop("blocked_branch", None)
+    log_event(
+        config, "story.blocked", severity="warning", spec=spec_key, story=sid,
+        attempt=attempt, reason=reason[:200], operator_action=action[:200],
+        kept_branch=kept,
+    )
+
+    pause_path = os.path.join(project_dir, "kit_tools", ".pause_execution")
+    kept_line = (f"The attempt's work is kept on branch {kept}; the next attempt starts from it.\n"
+                 if kept else "")
+    try:
+        with open(pause_path, "w") as f:
+            f.write(
+                f"Story {sid} is blocked on you (attempt {attempt}; not counted as a retry).\n"
+                f"Blocked on: {reason}\n"
+                + (f"What it needs from you: {action}\n" if action else "")
+                + kept_line
+                + "\nTo continue: give the go-ahead (or the missing piece) in the story's "
+                "**Implementation Hints** in the spec, which the next attempt re-reads, then "
+                "remove this file. Or queue a skip/split and leave this file in place.\n"
+            )
+    except OSError:
+        pass
+    state["status"] = "paused"
+    save_state(state, config)
+    commit_tracking_files(project_dir, feature_name)
+    write_notification(
+        config, "execution_paused",
+        f"{sid} needs you",
+        f"{sid} is blocked on the operator: {reason[:200]}"
+        + (f" Needs: {action[:150]}" if action else ""),
+        severity="critical",
+    )
+    signal_supervisor_stop(config, "needs-review")
+    wait_for_pause_removal(project_dir, config=config)
+    commit_spec_edits(project_dir, spec_path, sid)
+
+    result = "retry"
+    control = read_control_file(config)
+    if control:
+        handled = handle_control_action(control, config, state, spec_path, feature_name, spec_key)
+        if handled in ("abort", "stories_updated"):
+            result = handled
+    if result != "abort":
+        state["status"] = "running"
+        save_state(state, config)
+    return result
 
 
 def _stop_for_rejected_model(
@@ -140,6 +267,8 @@ def execute_spec_stories(
 
     # Compute size-based timeouts and model escalation from spec frontmatter
     impl_timeout, verify_timeout = get_size_timeouts(spec_path)
+    if isinstance(config.get("verify_timeout"), int) and config["verify_timeout"] > 0:
+        verify_timeout = config["verify_timeout"]
     spec_size = "M"
     if spec_path and os.path.exists(spec_path):
         spec_size = str(parse_spec_frontmatter(spec_path).get("size", "M")).upper()
@@ -226,6 +355,11 @@ def execute_spec_stories(
         attempt = story_state_entry.get("attempts", 0)
         feature_branch = config["branch_name"]
         noop_retries = 0  # no-op sessions this story (issue #18); not real attempts
+        # Attempt numbers stay cumulative across guarded pauses so the log and
+        # state never repeat a number (issue #22); the retry limit counts only
+        # the attempts made since the current round started.
+        round_base = 0
+        last_timeouts = (impl_timeout, verify_timeout)
 
         while True:
             attempt += 1
@@ -237,7 +371,7 @@ def execute_spec_stories(
                 )
 
             # Check retry limit
-            if max_retries is not None and attempt > max_retries:
+            if max_retries is not None and attempt - round_base > max_retries:
                 if mode == "guarded":
                     log(f"Story {story['id']} failed after {max_retries} attempts.")
                     # Pause via the standard, monitorable mechanism — NOT a
@@ -272,6 +406,7 @@ def execute_spec_stories(
                         severity="warning",
                     )
                     wait_for_pause_removal(project_dir, config=config)
+                    commit_spec_edits(project_dir, spec_path, story["id"])
                     # On resume, honor any supervisor control action written
                     # while paused (skip/split/pause/abort).
                     control = read_control_file(config)
@@ -297,7 +432,10 @@ def execute_spec_stories(
                             break
                     state["status"] = "running"
                     save_state(state, config)
-                    attempt = 1  # Reset for a new round of retries
+                    # A new round of retries. The attempt that tripped the
+                    # limit was never run, so it becomes this round's first.
+                    round_base = attempt - 1
+                    attempt -= 1
                     continue
                 else:
                     log(f"Story {story['id']} exceeded max retries ({max_retries}). Stopping.")
@@ -321,6 +459,24 @@ def execute_spec_stories(
             # Clean result files before each attempt
             clean_result_files(project_dir)
 
+            # Re-read the story every attempt, so hints the operator added
+            # while the run was paused (issue #22) reach the next attempt.
+            # Same for size: a size raised in the spec (or a per-story
+            # `**Size:**` line) applies without a restart (issue #20).
+            _fresh = _fresh_story(spec_path, story["id"])
+            if _fresh:
+                story = {**story, **{k: _fresh[k] for k in
+                                     ("title", "description", "hints", "criteria",
+                                      "criteria_text", "size")}}
+            impl_timeout, verify_timeout, spec_size = _attempt_size(
+                spec_path, story["id"], config
+            )
+            if (impl_timeout, verify_timeout) != last_timeouts:
+                if last_timeouts is not None:
+                    log(f"  Size for {story['id']} is now {spec_size}: impl timeout "
+                        f"{impl_timeout}s, verify timeout {verify_timeout}s")
+                last_timeouts = (impl_timeout, verify_timeout)
+
             # --- Pre-flight checks (first attempt only) ---
             if attempt == 1:
                 pre_flight_check(story, config, state, spec_key)
@@ -333,6 +489,11 @@ def execute_spec_stories(
             attempt_branch = create_attempt_branch(
                 project_dir, feature_branch, story["id"], attempt
             )
+            # Continue from a blocked attempt's kept work (issue #22).
+            _kept = stories_state.get("stories", {}).get(story["id"], {}).get("blocked_branch")
+            if _kept:
+                restore_blocked_work(project_dir, _kept)
+                stories_state["stories"][story["id"]].pop("blocked_branch", None)
 
             # --- Implementation session ---
             log(f"Implementing {story['id']}: {story['title']} (attempt {attempt})...")
@@ -469,7 +630,7 @@ def execute_spec_stories(
                             break
                     state["status"] = "running"
                     save_state(state, config)
-                    attempt = 0  # Retry the story from a fresh attempt after the fix
+                    round_base = attempt  # Fresh round of retries after the fix
                     continue
                 update_state_story(
                     state, story["id"], "failed", attempt, learnings, impl_output[:500],
@@ -493,6 +654,8 @@ def execute_spec_stories(
             if impl_output.startswith("SESSION_ERROR:"):
                 f_type = classify_failure(impl_output, None, None)
                 log(f"  Implementation session error [{f_type}]: {impl_output[:200]}")
+                if f_type == "TIMEOUT_IMPL":
+                    log(TIMEOUT_SIZE_HINT)
                 learnings = [f"Session error: {impl_output[:200]}"]
                 log_story_failure(story, attempt, config, impl_output[:500], learnings)
                 update_state_story(
@@ -541,6 +704,22 @@ def execute_spec_stories(
                 status=(impl_result or {}).get("status", "unknown"),
                 has_result=impl_result is not None,
             )
+
+            # --- Blocked on the operator: pause now, don't burn retries (#22) ---
+            if impl_result and impl_result.get("status") == "blocked":
+                outcome = _pause_for_operator(
+                    story, attempt, impl_result, config, state, spec_path,
+                    feature_name, spec_key, feature_branch, attempt_branch,
+                )
+                if outcome == "abort":
+                    commit_tracking_files(project_dir, feature_name)
+                    clean_result_files(project_dir)
+                    sys.exit(1)
+                if outcome == "stories_updated":
+                    stories_state = state["specs"][spec_key] if spec_key is not None else state
+                    break
+                round_base += 1  # a blocked attempt isn't charged to the retry limit
+                continue
 
             # --- Get files changed from git (for verifier) ---
             git_files_result = run_git(
@@ -615,6 +794,8 @@ def execute_spec_stories(
             if is_session_error(verify_output):
                 f_type = classify_failure("", verify_output, None)
                 log(f"  Verification session error [{f_type}]: {verify_output[:200]}")
+                if f_type == "TIMEOUT_VERIFY":
+                    log(TIMEOUT_SIZE_HINT)
                 log_event(
                     config, "story.verify.error", severity="warning",
                     spec=spec_key, story=story["id"], attempt=attempt,

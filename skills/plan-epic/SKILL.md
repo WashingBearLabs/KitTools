@@ -225,6 +225,8 @@ Set the `size:` field from the spec's overall implementation weight. This is a *
 - **L** — integration-heavy, verbose domain context, or a lot of surrounding code to reason about
 - **XL** — necessarily large context (porting complex logic, cross-cutting concerns)
 
+If one story is much heavier than the rest (a live deploy and smoke sequence, a long data migration), give it its own `**Size:** XL` line under the story header instead of raising the whole spec.
+
 ---
 
 ## Step 10: Generate the Feature Spec

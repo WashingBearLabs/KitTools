@@ -134,8 +134,10 @@ Write to: `{{RESULT_FILE_PATH}}`
 ```json
 {
   "story_id": "{{STORY_ID}}",
-  "status": "complete|partial|failed",
+  "status": "complete|partial|failed|blocked",
   "canonical_verdict": "ready|needs-work|not-ready",
+  "blocked_reason": "Only with status blocked: what needs the operator, and why",
+  "operator_action": "Only with status blocked: the one thing the operator must do or approve",
   "files_changed": [
     "path/to/file.ts (created|modified|deleted)"
   ],
@@ -149,7 +151,13 @@ Write to: `{{RESULT_FILE_PATH}}`
 }
 ```
 
-**canonical_verdict** (cross-agent vocabulary, see FINDING_SCHEMA.md): complete → ready, partial → needs-work, failed → not-ready.
+**canonical_verdict** (cross-agent vocabulary, see FINDING_SCHEMA.md): complete → ready, partial → needs-work, failed → not-ready, blocked → not-ready.
+
+**`blocked`: when only the operator can unblock you.** Use it when a step needs something you must not or cannot supply yourself: the operator's explicit authorization (the project's instructions, such as AGENTS.md or CLAUDE.md, require a go-ahead for live or destructive actions, and nothing in this story's hints gives it), credentials you don't have, or a paid or irreversible action. Before you report `blocked`:
+- Do every part of the story you *can* do, and commit it (step 5). The orchestrator keeps that work and the next attempt starts from it.
+- Fill in `blocked_reason` (what is blocked and why) and `operator_action` (what the operator must do or approve). A `blocked` result without a `blocked_reason` is rejected.
+
+The orchestrator pauses the run and asks the operator straight away instead of retrying, and the attempt doesn't count against the retry limit. Don't use `blocked` for hard problems, failing tests or unclear requirements: those are `partial` or `failed`.
 
 Use the Write tool to create this file. Ensure it is valid JSON.
 
@@ -161,5 +169,5 @@ After writing the result file, output a brief human-readable summary of what you
 - Do NOT refactor code outside the scope of this story
 - Do NOT add features not listed in the acceptance criteria
 - Do NOT modify story definitions or acceptance-criteria checkboxes in the feature spec — checkboxes are updated by the orchestrator after verification. You MAY append to the spec's `## Implementation Notes` section (and only that section) to record learnings/gotchas when a criterion calls for it
-- If you encounter a blocking issue, report it in the `issues` field rather than silently working around it
+- If you encounter a blocking issue, report it in the `issues` field rather than silently working around it. If only the operator can clear it (authorization, credentials, a paid action), report `status: "blocked"` as described in step 6
 - You MUST write the result JSON file — the orchestrator depends on it

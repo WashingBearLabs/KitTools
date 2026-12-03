@@ -25,12 +25,43 @@ Read `REFERENCE.md` in this skill directory for detailed schemas, token tables, 
 
 ---
 
+## Step 0: Existing Worktree Execution? (relaunch)
+
+Autonomous and guarded runs keep their state in their worktree, not in this checkout, so check the registry before anything else:
+
+```bash
+python3 "$CLAUDE_PLUGIN_ROOT/scripts/orchestrator/registry.py" census
+```
+
+For each record with `worktree_exists: true`, read `<worktree>/kit_tools/specs/.execution-state.json` (the record's literal `worktree` path).
+
+- **`tmux_alive: true`:** the orchestrator is still running. Report its progress and the monitoring commands (Step 7.6). Do **not** launch anything.
+- **`tmux_alive: false` and the state's `status` is `incomplete`, `paused`, `blocked`, `crashed`, `failed`, or `running`:** the run has stopped and can be **relaunched** where it left off. Offer: **A. Relaunch** (recommended), **B. Start fresh** (tear down with `/kit-tools:close-session` first), **C. Cancel**.
+- **`status: completed`, or no state file:** nothing to relaunch; go on to Step 1.
+
+If no records come back, go on to Step 1.
+
+### Relaunching a stopped run
+
+A relaunch reuses the existing worktree, branch and config. It never provisions a new worktree: `provision-worktree` fails on a worktree that already exists, and that dead end is what used to send relaunches down an improvised path that archived the spec but never pushed or opened the PR (issue #24).
+
+1. **Keep the existing config.** `<worktree>/kit_tools/specs/.execution-config.json` holds the run's mode, `completion_strategy`, `epic_specs` and models. Don't rewrite it. If the user wants one setting changed (for example `validation_timeout`), edit only that key.
+2. **`incomplete` runs:** list each spec's `outstanding` stories from the state file. The operator's work and ticked checkboxes must be **committed on the epic branch in the worktree**, in `<worktree>/kit_tools/specs/`. Ticking them in this checkout does nothing for the run. Check with `git -C "<worktree>" status --porcelain` and the spec's checkboxes. The orchestrator refuses to start on a dirty tree, so commit first.
+3. **Pause file:** if `<worktree>/kit_tools/.pause_execution` exists, show its contents. Remove it only if the user says the reason is resolved; otherwise the relaunched orchestrator waits on it straight away.
+4. **Mark it running:** `python3 "$CLAUDE_PLUGIN_ROOT/scripts/orchestrator/registry.py" set-status "<key>" running`
+5. **Launch** in tmux exactly as in Step 7.4, using the record's `tmux` name. If `tmux has-session -t <name>` says it exists, don't kill it; pick another name. Without tmux, print the Step 7.5 command.
+6. **Monitoring:** offer the supervisor cron (Step 7.7) as for a new run.
+
+The orchestrator resumes from its state file: it passes over completed specs and ticked stories, validates and archives the rest, runs the epic-wide validation, then completes with the configured `completion_strategy` (push + PR, or merge). **Don't do any of that by hand during a relaunch**: no `complete-implementation`, no `git push`, no `gh pr create`. If the orchestrator's completion fails, its log and notifications say why.
+
+---
+
 ## Step 1: Select Epic
 
-Check `kit_tools/specs/.execution-state.json`:
+Check `kit_tools/specs/.execution-state.json` (supervised and legacy in-dir runs; worktree runs were handled in Step 0):
 - **`status: running`** — Report progress table, offer monitoring commands
 - **`status: completed`** — Report completion, suggest `/kit-tools:validate-implementation`
-- **`status: failed/paused`** — Offer: resume, start fresh, or abort
+- **`status: failed/paused/incomplete`** — Offer: resume, start fresh, or abort
 
 **If no state:** Check `kit_tools/specs/` for `epic-*.md` files. If found, list them with status (how many specs completed vs. remaining). User selects which epic to execute.
 
@@ -164,6 +195,7 @@ Then run these checks and report pass/fail for each:
    - Acceptance criteria that are vague (e.g., "works correctly", "is fast", "looks good")
    - If issues found: warn with specifics, ask user to confirm or refine before proceeding
 10. **gh auth** (if `completion_strategy` is `"pr"`) — Run `gh auth status`. If fails, warn and ask user to pick a different strategy or fix auth.
+11. **Operator-gated stories** — Look for stories whose steps need the operator's go-ahead: live or paid cloud actions, production deploys, anything the project's AGENTS.md / CLAUDE.md says needs explicit approval. For each, ask whether the run has that approval. If it does, say so in the story's **Implementation Hints** (e.g. "Operator approved running the live deploy in this run"). If not, suggest making it a `[HUMAN]` story. The implementer can report `blocked` and pause the run without burning retries, but a pause still waits for you.
 
 ---
 

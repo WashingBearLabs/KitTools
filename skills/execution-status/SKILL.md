@@ -33,7 +33,7 @@ Before anything else, check for the orchestrator's stop marker:
 cat "<EXEC_DIR>/kit_tools/.supervisor_stop" 2>/dev/null
 ```
 
-If the file **exists**, the orchestrator has told the supervisor to stand down — either the run has exited (`reason`: `completed` / `failed` / `crashed` / `orchestrator-exited`) or it's blocked on something only you can resolve (`reason`: `needs-review` — critical validation findings to review in `AUDIT_FINDINGS.md`; or `blocked-deps`). When the marker is present:
+If the file **exists**, the orchestrator has told the supervisor to stand down — either the run has exited (`reason`: `completed` / `failed` / `crashed` / `orchestrator-exited`) or it's blocked on something only you can resolve (`reason`: `needs-review` — critical validation findings to review in `AUDIT_FINDINGS.md`, or a story the implementer reported `blocked` on the operator (the pause file says what it needs); or `blocked-deps`). When the marker is present:
 
 1. **Clean up the supervisor cron** (see Supervisor Cron Cleanup below) — there's nothing left to poll, so stop firing.
 2. Report the `reason` to the user plus a one-line final status (e.g. "Execution completed." / "Paused for your review of critical findings — resolve them and re-run `/kit-tools:execute-epic` to resume.").
@@ -292,7 +292,7 @@ The run finished every story it could. The rest are `skipped` or `awaiting_human
 
 - Clean up any leftover supervisor cron jobs (see Supervisor Cron Cleanup below)
 - List the outstanding stories per spec
-- **Finish and resume** — the user does each story and ticks its acceptance-criteria checkboxes in the spec, then runs `/kit-tools:execute-epic`. The relaunch passes over ticked stories, then validates, archives and completes as normal.
+- **Finish and resume** — the user does each story and ticks its acceptance-criteria checkboxes in the spec **in the worktree** (`<EXEC_DIR>/kit_tools/specs/`), commits on the epic branch there, then runs `/kit-tools:execute-epic`. Its Step 0 relaunches the existing worktree run; the orchestrator passes over ticked stories, then validates, archives and completes with the configured strategy (push + PR, or merge). Don't push or open the PR by hand.
 - **Retry a skipped story autonomously** — delete that story's entry from `.execution-state.json`, then relaunch.
 
 ### If Failed

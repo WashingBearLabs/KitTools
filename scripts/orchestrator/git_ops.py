@@ -4,6 +4,7 @@ __init__ for the full public API."""
 from __future__ import annotations
 import os
 import re
+import shutil
 import subprocess
 
 from . import registry
@@ -49,6 +50,87 @@ def cleanup_attempt_branches(project_dir: str, feature_branch: str) -> None:
             log(f"  Cleaned up leaked attempt branch: {branch}")
 
 
+# Ignored paths present when each attempt branch was created, keyed by
+# (project_dir, attempt_branch). delete_attempt_branch uses it to tell ignored
+# leftovers the failed attempt created apart from ones that were already there
+# (issue #21). Process-local: an attempt branch left by a crashed process has no
+# snapshot, and its reset skips the extra sweep.
+_IGNORED_SNAPSHOTS: dict[tuple[str, str], set[str]] = {}
+
+
+def list_ignored_paths(project_dir: str) -> set[str] | None:
+    """Untracked, gitignored paths, directories collapsed (``.venv/``).
+
+    Returns None if git fails, so callers can tell "nothing ignored" apart from
+    "couldn't tell".
+    """
+    result = run_git(
+        ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"],
+        project_dir,
+    )
+    if result.returncode != 0:
+        return None
+    return {p for p in result.stdout.split("\0") if p}
+
+
+def _has_tracked_files(project_dir: str, rel_dir: str) -> bool:
+    result = run_git(["ls-files", "-z", "--", rel_dir], project_dir)
+    # On a git failure assume tracked, so nothing is deleted.
+    return result.returncode != 0 or bool(result.stdout.strip("\0"))
+
+
+def remove_new_ignored_dirs(project_dir: str, before: set[str]) -> list[str]:
+    """Delete directories a failed attempt created that now hold only ignored files.
+
+    ``git clean -fd`` leaves ignored files behind, and git won't remove a
+    directory that still holds one, so an attempt that created ``tests/`` left
+    ``tests/__pycache__/`` and with it a ``tests/`` the committed tree doesn't
+    have (issue #21). Plain ``-x`` would also wipe ``.venv``/``node_modules``
+    and the run's own state files.
+
+    For each ignored path that wasn't in ``before``, find its highest ancestor
+    directory (below the repo root) with no tracked files. That directory is
+    deleted only if nothing ignored was under it in ``before``: the tree is
+    clean apart from ignored files when an attempt starts, so such a directory
+    did not exist then. A new top-level ignored path (``node_modules/``) has no
+    such ancestor and is kept, as is everything under a directory with tracked
+    files (``kit_tools/`` state). Symlinks are unlinked, never followed.
+
+    Returns the directories removed, relative to ``project_dir``.
+    """
+    after = list_ignored_paths(project_dir)
+    if after is None:
+        return []
+    removed: list[str] = []
+    root = os.path.realpath(project_dir)
+    for path in sorted(after - before):
+        parts = path.rstrip("/").split("/")
+        target = None
+        for depth in range(1, len(parts)):  # ancestors only, never path itself
+            candidate = "/".join(parts[:depth])
+            if not _has_tracked_files(project_dir, candidate):
+                target = candidate
+                break
+        if target is None or any(r == target for r in removed):
+            continue
+        prefix = target + "/"
+        if any(b == prefix or b.startswith(prefix) for b in before):
+            continue
+        abs_target = os.path.join(project_dir, target)
+        # Never act on anything that resolves outside the worktree.
+        if os.path.islink(abs_target):
+            os.unlink(abs_target)
+        elif os.path.isdir(abs_target):
+            real = os.path.realpath(abs_target)
+            if not real.startswith(root + os.sep):
+                continue
+            shutil.rmtree(abs_target, ignore_errors=True)
+        else:
+            continue
+        removed.append(target)
+    return removed
+
+
 def create_attempt_branch(project_dir: str, feature_branch: str, story_id: str, attempt: int) -> str:
     """Create a temporary branch for this implementation attempt.
 
@@ -69,6 +151,9 @@ def create_attempt_branch(project_dir: str, feature_branch: str, story_id: str, 
     # failed silently, the implementer session would commit directly to the
     # feature branch.
     run_git(["checkout", "-b", attempt_branch], project_dir, check=True)
+    snapshot = list_ignored_paths(project_dir)
+    if snapshot is not None:
+        _IGNORED_SNAPSHOTS[(project_dir, attempt_branch)] = snapshot
     log(f"  Created attempt branch: {attempt_branch}")
     return attempt_branch
 
@@ -173,7 +258,8 @@ def delete_attempt_branch(project_dir: str, feature_branch: str, attempt_branch:
     removes untracked cruft it left (e.g. an orphan migration) that would
     otherwise survive across attempts and later trip the startup clean-tree
     gate. Gitignored files (`.venv`, `node_modules`, the `.execution-*` state)
-    are preserved (no `-x`).
+    are preserved (no `-x`), except directories the attempt created that hold
+    only ignored files (see ``remove_new_ignored_dirs``, issue #21).
     """
     # Capture the diff before deleting
     diff = get_attempt_diff(project_dir, feature_branch, attempt_branch)
@@ -183,11 +269,105 @@ def delete_attempt_branch(project_dir: str, feature_branch: str, attempt_branch:
     # this function exists to prevent (the 2.6.3 bug).
     run_git(["checkout", "-f", feature_branch], project_dir, check=True)
     run_git(["clean", "-fdq"], project_dir)
+    before = _IGNORED_SNAPSHOTS.pop((project_dir, attempt_branch), None)
+    if before is not None:
+        removed = remove_new_ignored_dirs(project_dir, before)
+        if removed:
+            log(f"  Removed ignored leftovers of the failed attempt: {', '.join(removed)}")
     # Force-delete the attempt branch (now safe — no longer checked out).
     # warn-only: a stale branch is swept by cleanup_attempt_branches.
     run_git(["branch", "-D", attempt_branch], project_dir, warn=True)
     log(f"  Deleted failed attempt branch: {attempt_branch}")
     return diff
+
+
+def commit_spec_edits(project_dir: str, spec_path: str, story_id: str) -> bool:
+    """Commit operator edits to the spec made while the run was paused.
+
+    The operator answers a blocked story (or steers a retry) by editing the
+    story's hints in the worktree's spec. Left uncommitted, that edit is a dirty
+    tracked file: the next failed attempt's forced reset would discard it, or a
+    merge would refuse to start. Stages only the spec, so it's safe in a legacy
+    in-dir run too. Returns True if a commit was made.
+    """
+    if not spec_path or not os.path.exists(spec_path):
+        return False
+    rel = os.path.relpath(os.path.abspath(spec_path), os.path.abspath(project_dir))
+    if rel.startswith(".."):
+        return False
+    if not run_git(["status", "--porcelain", "--", rel], project_dir).stdout.strip():
+        return False
+    run_git(["add", "--", rel], project_dir, warn=True)
+    result = run_git(
+        ["commit", "-m", f"docs({story_id}): operator notes added during pause", "--", rel],
+        project_dir, warn=True,
+    )
+    if result.returncode == 0:
+        log(f"  Committed operator edits to {os.path.basename(spec_path)}")
+        return True
+    return False
+
+
+def blocked_branch_name(feature_branch: str, story_id: str) -> str:
+    """Where a blocked attempt's work is kept. Deliberately not matched by
+    cleanup_attempt_branches' ``*-attempt-*`` sweep, so it survives a restart."""
+    return f"{feature_branch}-{story_id}-blocked"
+
+
+def keep_blocked_attempt(project_dir: str, feature_branch: str, attempt_branch: str,
+                         story_id: str) -> str | None:
+    """Keep the work of an attempt that stopped for the operator (issue #22).
+
+    Commits anything the implementer left uncommitted, returns to the feature
+    branch with the same reset as a failed attempt, and renames the attempt
+    branch to ``blocked_branch_name``. Returns that name, or None when the
+    attempt made no commits (nothing to keep; the branch is deleted).
+    """
+    status = run_git(["status", "--porcelain"], project_dir)
+    if status.returncode == 0 and status.stdout.strip():
+        run_git(["add", "-A"], project_dir, warn=True)
+        run_git(
+            ["commit", "-m", f"wip({story_id}): work kept from an attempt blocked on the operator"],
+            project_dir, warn=True,
+        )
+    ahead = run_git(["rev-list", "--count", f"{feature_branch}..{attempt_branch}"], project_dir)
+    has_work = ahead.returncode == 0 and ahead.stdout.strip() not in ("", "0")
+
+    run_git(["checkout", "-f", feature_branch], project_dir, check=True)
+    run_git(["clean", "-fdq"], project_dir)
+    before = _IGNORED_SNAPSHOTS.pop((project_dir, attempt_branch), None)
+    if before is not None:
+        remove_new_ignored_dirs(project_dir, before)
+
+    if not has_work:
+        run_git(["branch", "-D", attempt_branch], project_dir, warn=True)
+        return None
+    kept = blocked_branch_name(feature_branch, story_id)
+    if run_git(["branch", "--list", kept], project_dir).stdout.strip():
+        run_git(["branch", "-D", kept], project_dir, warn=True)
+    run_git(["branch", "-m", attempt_branch, kept], project_dir, check=True)
+    log(f"  Kept the blocked attempt's work on {kept}")
+    return kept
+
+
+def restore_blocked_work(project_dir: str, kept_branch: str) -> bool:
+    """Bring a kept blocked attempt's commits onto the current attempt branch.
+
+    Fast-forward only: the new attempt branch starts where the blocked one did,
+    so anything else means the feature branch moved and the kept work is left
+    alone for the operator. Returns True when the work was restored (and the
+    kept branch deleted).
+    """
+    if not run_git(["branch", "--list", kept_branch], project_dir).stdout.strip():
+        return False
+    merged = run_git(["merge", "--ff-only", kept_branch], project_dir)
+    if merged.returncode != 0:
+        log(f"  WARNING: couldn't fast-forward onto {kept_branch} "
+            f"({merged.stderr.strip()[:200]}); its work is left on that branch.")
+        return False
+    run_git(["branch", "-D", kept_branch], project_dir, warn=True)
+    log(f"  Restored the blocked attempt's work from {kept_branch}")
+    return True
 
 
 def verify_branch_base(project_dir: str) -> bool:

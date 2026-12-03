@@ -155,6 +155,14 @@ def build_retry_context(
         lines.append("- Tests passed but acceptance criteria were not fully met")
         lines.append(f"- Verifier feedback: {failure[:500]}")
         # Include per-criterion status if available from verifier
+    elif failure_type == "BLOCKED_NEEDS_OPERATOR":
+        lines.append("**What to change this attempt:**")
+        lines.append("- The previous attempt stopped because it needed the operator, and the run "
+                     "paused until the operator resumed it")
+        lines.append(f"- What it was blocked on: {failure[:500]}")
+        lines.append("- Its committed work is already on this branch: continue from it, don't redo it")
+        lines.append("- Check the story's Implementation Hints for the operator's answer. If the "
+                     "go-ahead still isn't there, report `blocked` again rather than guessing")
     elif failure_type == "SESSION_ERROR":
         lines.append("**What to change this attempt:**")
         lines.append("- Previous attempt had a session error (likely transient) — retry with the same approach")

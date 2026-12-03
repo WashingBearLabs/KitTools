@@ -47,6 +47,8 @@ from . import registry
 from .sessions import (
     ModelRejected,
     clean_result_files,
+    describe_session_error,
+    get_validation_timeout,
     is_model_rejected,
     is_session_error,
     kill_active_child_sessions,
@@ -525,13 +527,17 @@ def run_single_spec(config: dict) -> None:
     spec_basename = os.path.basename(spec_path)
     branch = config["branch_name"]
     validator_model = get_model_config(config)["validator"]
-    log(f"Running implementation validation (model={validator_model})...")
+    validate_timeout = get_validation_timeout(config, [spec_path])
+    log(f"Running implementation validation (model={validator_model}, "
+        f"timeout={validate_timeout}s)...")
     validate_prompt = (
         f"Run /kit-tools:validate-implementation for feature spec {spec_basename}. "
         f"Mode: autonomous. Branch: {branch}."
         f"{format_baseline_for_prompt(state.get('baseline', {}))}"
     )
-    validate_session = run_claude_session(validate_prompt, project_dir, model=validator_model)
+    validate_session = run_claude_session(
+        validate_prompt, project_dir, timeout=validate_timeout, model=validator_model
+    )
     validate_output = validate_session.output
     _raise_if_model_rejected(validate_output, validator_model, state, config)
     _v_in, _v_out = usage_tokens(validate_session.usage)
@@ -709,13 +715,17 @@ def run_epic(config: dict) -> None:
 
         # Feature spec stories complete — validate
         validator_model = get_model_config(config)["validator"]
-        log(f"  All stories complete for {spec_basename}. Validating (model={validator_model})...")
+        validate_timeout = get_validation_timeout(config, [spec_path])
+        log(f"  All stories complete for {spec_basename}. Validating "
+            f"(model={validator_model}, timeout={validate_timeout}s)...")
         validate_prompt = (
             f"Run /kit-tools:validate-implementation for feature spec {spec_basename}. "
             f"Mode: autonomous. Branch: {config['branch_name']}. "
             f"This is part of an epic — do NOT invoke complete-implementation."
         )
-        validate_session = run_claude_session(validate_prompt, project_dir, model=validator_model)
+        validate_session = run_claude_session(
+            validate_prompt, project_dir, timeout=validate_timeout, model=validator_model
+        )
         validate_output = validate_session.output
         _raise_if_model_rejected(validate_output, validator_model, state, config)
         state["sessions"]["total"] += 1
@@ -742,7 +752,9 @@ def run_epic(config: dict) -> None:
         if is_session_error(validate_output):
             log(f"  Validation error: {validate_output[:200]}")
             log("  Retrying validation once...")
-            validate_session = run_claude_session(validate_prompt, project_dir, model=validator_model)
+            validate_session = run_claude_session(
+                validate_prompt, project_dir, timeout=validate_timeout, model=validator_model
+            )
             validate_output = validate_session.output
             state["sessions"]["total"] += 1
             state["sessions"]["validation"] += 1
@@ -754,24 +766,37 @@ def run_epic(config: dict) -> None:
                 cost_usd=validate_session.cost_usd,
             )
             if is_session_error(validate_output):
-                log(f"  Validation still failing for {spec_basename} — cannot confirm the "
-                    f"critical-findings gate ran. Pausing for human review before archiving.")
+                # Say which it was: a session that ran out of time says nothing
+                # about the code, only that the budget is too small (issue #17).
+                what = describe_session_error(validate_output)
+                timed_out = what.startswith("timed out")
+                log(f"  Validation still failing for {spec_basename} ({what}) — cannot "
+                    f"confirm the critical-findings gate ran. Pausing for human review "
+                    f"before archiving.")
+                hint = (
+                    "The session ran out of time, which says nothing about the code. "
+                    "Raise `validation_timeout` (seconds) in "
+                    "kit_tools/specs/.execution-config.json or the spec's `size` for "
+                    "future runs, or run /kit-tools:validate-implementation yourself. "
+                    if timed_out else ""
+                )
                 _pause_path = os.path.join(project_dir, "kit_tools", ".pause_execution")
                 try:
                     os.makedirs(os.path.dirname(_pause_path), exist_ok=True)
                     with open(_pause_path, "w") as _pf:
                         _pf.write(
-                            f"Validation session errored twice for {spec_basename}; the spec "
-                            f"was NOT validated. Review the branch, then remove this file to "
-                            f"archive the spec as complete.\n"
+                            f"Validation session {what} twice for {spec_basename}; the spec "
+                            f"was NOT validated. {hint}Review the branch, then remove this "
+                            f"file to archive the spec as complete.\n"
                         )
                 except OSError:
                     pass
                 write_notification(
                     config, "execution_paused",
-                    "Validation could not run",
-                    f"{spec_basename}: validation session errored twice — paused before "
-                    f"archiving so the critical-findings gate isn't skipped.",
+                    "Validation timed out" if timed_out else "Validation could not run",
+                    f"{spec_basename}: validation session {what} twice — paused before "
+                    f"archiving so the critical-findings gate isn't skipped."
+                    + (" Raise validation_timeout to give it more time." if timed_out else ""),
                     severity="critical",
                 )
 
@@ -872,7 +897,11 @@ def run_epic(config: dict) -> None:
         os.path.join("kit_tools", "specs", "archive", os.path.basename(s["spec_path"]))
         for s in epic_specs
     ]
-    log(f"Running epic-wide validation of the assembled branch (model={validator_model})...")
+    epic_validate_timeout = get_validation_timeout(
+        config, [s["spec_path"] for s in epic_specs]
+    )
+    log(f"Running epic-wide validation of the assembled branch "
+        f"(model={validator_model}, timeout={epic_validate_timeout}s)...")
     epic_validate_prompt = (
         f"Run /kit-tools:validate-implementation for epic {epic_name}. "
         f"Mode: autonomous. Branch: {config['branch_name']}. "
@@ -885,7 +914,8 @@ def run_epic(config: dict) -> None:
         f"{format_baseline_for_prompt(state.get('baseline', {}))}"
     )
     epic_validate_session = run_claude_session(
-        epic_validate_prompt, project_dir, model=validator_model
+        epic_validate_prompt, project_dir, timeout=epic_validate_timeout,
+        model=validator_model,
     )
     epic_validate_output = epic_validate_session.output
     _raise_if_model_rejected(epic_validate_output, validator_model, state, config)
@@ -905,7 +935,8 @@ def run_epic(config: dict) -> None:
         token_estimate_output=len(epic_validate_output) // 4,
     )
     if is_session_error(epic_validate_output):
-        log(f"Epic-wide validation error: {epic_validate_output[:200]}")
+        log(f"Epic-wide validation {describe_session_error(epic_validate_output)}: "
+            f"{epic_validate_output[:200]}")
     else:
         log("Epic-wide validation complete.")
 

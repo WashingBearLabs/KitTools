@@ -66,6 +66,10 @@ def _normalise_spec_entry(raw, index: int, count: int, project_dir: str) -> dict
     return entry
 
 
+# Config keys that override a session timeout, in seconds.
+TIMEOUT_OVERRIDE_KEYS = ("verify_timeout", "validation_timeout")
+
+
 def validate_config(
     config, current_branch: str = "", default_branch: str = "",
 ) -> dict:
@@ -125,6 +129,14 @@ def validate_config(
         spec_path = config.get("spec_path")
         if not isinstance(spec_path, str) or not spec_path.strip():
             problems.append("set either epic_specs (epic run) or spec_path (single-spec run)")
+
+    # Optional session-timeout overrides, in seconds (issue #17).
+    for key in TIMEOUT_OVERRIDE_KEYS:
+        value = config.get(key)
+        if value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            problems.append(f"{key} must be a positive whole number of seconds (got {value!r})")
 
     if problems:
         raise ConfigError(

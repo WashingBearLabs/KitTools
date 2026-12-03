@@ -5,6 +5,31 @@ All notable changes to kit-tools will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Fixes for relaunches that never opened the PR, validation sessions that ran
+out of time on large suites, sizes that needed a restart, attempt resets that
+left ignored files behind, and stories that burned every retry waiting for an
+operator's approval (#17, #20, #21, #22, #24).
+
+### Added
+
+- **Implementer `blocked` outcome** (#22). When a step needs something only the operator can give (approval the project's AGENTS.md requires for a live action, credentials, a paid or irreversible action), the implementer does what it can, commits it, and reports `status: "blocked"` with a required `blocked_reason` and an `operator_action`. The orchestrator pauses at once in every mode instead of retrying. The attempt isn't charged to the retry limit. Its work is kept on `<branch>-<story>-blocked`, and the next attempt starts from there. The pause sends a critical notification and writes `.supervisor_stop` (`needs-review`), since the supervisor can't approve anything. The operator puts the go-ahead in the story's Implementation Hints and removes the pause file.
+- **`execute-epic` relaunches a stopped worktree run** (#24). A new Step 0 checks the registry and offers to relaunch a run that has stopped (`incomplete`, `paused`, `blocked`, `crashed`, `failed`) in its existing worktree with its existing config. Before this, the skill had no relaunch path: it read state from the main checkout, and `provision-worktree` failed on the existing worktree. Relaunches were improvised, archiving the last spec but never pushing or opening the PR.
+- **Per-story size override** (#20): a `**Size:** XL` line under a story header overrides the spec's `size` for that story.
+- **`validation_timeout` and `verify_timeout` config keys** (#17), in whole seconds, override the size-based budgets. Launch-time config validation rejects non-positive or non-integer values.
+- **Pre-flight check for operator-gated stories** in `execute-epic` (#22): stories whose steps need the operator's approval should say so in their hints, or become `[HUMAN]` stories.
+
+### Changed
+
+- **Validation sessions get size-based timeouts** (#17): 900/1200/1800/2400s for S/M/L/XL, where they used to have a fixed 900s. Epic-wide validation uses the largest spec's size. A validation session that times out twice now pauses with a message that says it timed out, and how to give it more time, instead of "errored".
+- **Size is re-read before every attempt** (#20), so raising it in the spec takes effect on the next attempt without a restart. A timed-out session's log line says so. Each attempt also re-reads the story, so hints edited during a pause reach the next attempt. Spec edits made during a pause are committed when the pause ends, so a later attempt reset can't discard them.
+- **Attempt numbers stay cumulative across guarded pauses** (#22). After a retry-exhaustion pause the next round continues from the last number, where the log used to restart at "Attempt 2". The retry limit still counts per round. Trace `total_retries` now includes attempts made after a pause, which the old counter reset under-counted.
+
+### Fixed
+
+- **Attempt reset removes directories the failed attempt created that hold only ignored files** (#21). `git clean -fd` left `tests/__pycache__/` behind, and with it a `tests/` directory the committed tree doesn't have, which later broke a project check script. Ignored paths are recorded when each attempt starts. On reset, a new untracked directory with nothing ignored in it at that point is removed. Pre-existing ignored files, new top-level ignored directories (`node_modules/`), anything under a directory with tracked files (the run's own state in `kit_tools/`), and symlink targets are left alone.
+
 ## [2.11.1] - 2026-11-15
 
 A fix release for supervisor skips that didn't skip, operator-only stories that
